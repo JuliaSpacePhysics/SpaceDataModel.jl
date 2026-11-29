@@ -88,7 +88,13 @@ end
     # Removing the source proves the second call served the cache rather than refetching.
     rm(joinpath(src, "f1.cdf"))
     @test localize(urls; dir=dst, update=Day(1)) == want
-    @test localize(urls[1]; dir=dst, update=fetched -> fetched < now(UTC) - Day(1)) == want[1]
+    @test localize(urls[1]; dir=dst, update=Date(2000, 1, 1)) == want[1]
+    @test (@test_logs (:warn, r"Refresh failed") localize(urls[1]; dir=dst, update=now(UTC) + Day(1))) == want[1]
+    seen = Ref("")
+    @test localize(urls[1]; dir=dst, update=(p, fetched) -> (seen[] = p; fetched < now(UTC) - Day(1))) == want[1]
+    @test seen[] == want[1]
+    @test (@test_deprecated localize(urls[1]; dir=dst, update=fetched -> fetched < now(UTC) - Day(1))) == want[1]
+    @test_logs @test_throws MethodError localize(urls[1]; dir=dst, update=1)
     # An opportunistic refresh that fails keeps the cached copy usable (e.g. offline)
     @test (@test_logs (:warn, r"Refresh failed") localize(urls[1]; dir=dst, update=Second(0))) == want[1]
     @test_throws Exception localize(urls[1]; dir=dst, update=true)

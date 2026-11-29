@@ -18,8 +18,8 @@ which is then cached at `joinpath(dir, path)`:
         Downloads.download(latest_url(), file)
     end
 
-`update` refetches a cached copy: `true`, a max-age `Period`,
-or a predicate on its UTC download `DateTime`.
+`update` refetches a cached copy: `true`, a max-age `Period`, a UTC `Date`/`DateTime`
+(if fetched earlier), or a predicate `f(path, fetched)` on the cached file and its UTC download `DateTime`.
 A failed refetch throws for `update = true`; otherwise it warns and returns the cached copy.
 """
 localize(urls::AbstractVector; ntasks=4, kw...) =
@@ -32,7 +32,15 @@ function localize(fetch, path; dir=datadir(), update=false)
     path = joinpath(dir, path)
     _stale(_, update::Bool) = update
     _stale(path, age::Period) = unix2datetime(mtime(path)) + age < now(UTC)
-    _stale(path, f) = f(unix2datetime(mtime(path)))::Bool
+    _stale(path, since::Union{Date,DateTime}) = unix2datetime(mtime(path)) < DateTime(since)
+    function _stale(path, f)
+        fetched = unix2datetime(mtime(path))
+        if !applicable(f, path, fetched) && applicable(f, fetched)
+            Base.depwarn("`localize(...; update = f)` with `f(fetched)` is deprecated; use `f(path, fetched)`.", :localize)
+            return f(fetched)::Bool
+        end
+        return f(path, fetched)::Bool
+    end
 
     isfile(path) || return _fetch_atomic(fetch, path)
     _stale(path, update) || return path
