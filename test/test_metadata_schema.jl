@@ -142,3 +142,12 @@ end
         @test resolve(metadata, Via(accessor, ("UNITS", "units"))) == "seconds"
     end
 end
+
+@testitem "derived variables keep a SchemaDict's schema" begin
+    using SpaceDataModel: SchemaDict, ISTPSchema, get_schema, DataVariable
+    v = DataVariable([1.0, 2.0]; metadata = SchemaDict(ISTPSchema(), Dict{String, Any}("UNITS" => "nT")))
+    w = v[1:1]
+    @test get_schema(w) == ISTPSchema() && units(w) == "nT"
+    setmeta!(w, "UNITS" => "T")
+    @test units(w) == "T" && units(v) == "nT"
+end
