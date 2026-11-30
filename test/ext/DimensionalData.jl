@@ -67,7 +67,7 @@ end
 
     # Test with key-value pairs and keyword arguments
     @test_nowarn setmeta(A, "string" => "supported", description = "velocity", calibrated = true)
-    @test_throws ErrorException setmeta!(A, "string" => "supported", calibrated = true)
+    @test_throws MethodError setmeta!(A, "string" => "supported", calibrated = true)
     @test_nowarn setmeta!(A_mutable, "string" => "supported", calibrated = true)
     @test A_mutable.metadata == Dict("string" => "supported", :calibrated => true)
 

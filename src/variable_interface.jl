@@ -72,7 +72,7 @@ units(v) = get_schema(v)(v, :unit)
     setmeta!(x, key => value, ...; symbolkey => value2, ...)
     setmeta!(x, dict::AbstractDict)
 
-Update metadata for object `x` in-place and return `x`. The metadata container must be mutable.
+Update metadata for object `x` in-place and return `x`; throws a `MethodError` if the metadata does not support `push!`/`merge!` (use `setmeta` then).
 
 The arguments could be multiple key-value pairs or a dictionary of metadata; keyword arguments are also accepted.
 
@@ -82,14 +82,11 @@ setmeta!(x, :units => "m/s", :source => "sensor")
 setmeta!(x, Dict(:units => "m/s", :quality => "good"))
 setmeta!(x; units="m/s", calibrated=true)
 ```
-
-Throws an error if the metadata is not mutable. Use `setmeta` for immutable metadata.
 """
 function setmeta! end
 
 function setmeta!(x, args...; kw...)
     m = getmeta(x)
-    ismutable(m) || error("Metadata is not mutable, use `setmeta` instead")
     for a in args
         a isa Pair ? push!(m, a) : merge!(m, a)
     end
