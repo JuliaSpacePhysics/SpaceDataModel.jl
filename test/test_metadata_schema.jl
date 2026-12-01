@@ -148,6 +148,9 @@ end
     v = DataVariable([1.0, 2.0]; metadata = SchemaDict(ISTPSchema(), Dict{String, Any}("UNITS" => "nT")))
     w = v[1:1]
     @test get_schema(w) == ISTPSchema() && units(w) == "nT"
+    @test get(() -> error("unexpected fallback"), w, :UNITS) == "nT"
+    @test get(() -> "unknown", w, :absent) == "unknown"
     setmeta!(w, "UNITS" => "T")
     @test units(w) == "T" && units(v) == "nT"
+    @test get_schema(setmeta(v; UNITS = "T")) == ISTPSchema()
 end

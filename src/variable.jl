@@ -24,13 +24,16 @@ for f in (:size, :Array)
 end
 
 @propagate_inbounds Base.getindex(var::AbstractDataVariable, I::Vararg{Int}) = getindex(parent(var), I...)
-Base.getindex(var::AbstractDataVariable, s::Union{String, Symbol}) = getindex(getmeta(var), s)
+Base.getindex(var::AbstractDataVariable, s::Union{String, Symbol}) = (m = getmeta(var); getindex(m, _metakey(m, s)))
 
 @propagate_inbounds Base.setindex!(var::AbstractDataVariable, v, I::Vararg{Int}) = setindex!(parent(var), v, I...)
-Base.setindex!(var::AbstractDataVariable, v, s::Union{String, Symbol}) = setindex!(getmeta(var), v, s)
+Base.setindex!(var::AbstractDataVariable, v, s::Union{String, Symbol}) = (m = getmeta(var); setindex!(m, v, _metakey(m, s)))
 
 Base.get(var::AbstractDataVariable, s::Union{String, Symbol}, d = nothing) = _get(getmeta(var), s, d)
-Base.get(f::Function, var::AbstractDataVariable, s::Union{String, Symbol}) = get(f, getmeta(var), s)
+function Base.get(f::Function, var::AbstractDataVariable, s::Union{String, Symbol})
+    value = get(var, s, NoKey())
+    return value isa NoKey ? f() : value
+end
 
 _timerange_str(times) = "Time Range: $(minimum(times)) to $(maximum(times))"
 

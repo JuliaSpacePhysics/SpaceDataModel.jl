@@ -28,6 +28,9 @@ SchemaDict(schema, pairs::Pair...) = SchemaDict(schema, Dict(pairs...))
 for f in (:length, :iterate, :getindex, :setindex!, :get)
     @eval Base.$f(t::SchemaDict, args...) = Base.$f(t.data, args...)
 end
+# Base builds `merge`'s result as a `Dict` and `copy`'s from `empty`, either dropping the schema
+Base.empty(t::SchemaDict, ::Type{K}, ::Type{V}) where {K, V} = SchemaDict(t.schema, empty(t.data, K, V))
+Base.merge(t::SchemaDict, others::AbstractDict...) = SchemaDict(t.schema, merge(t.data, others...))
 
 """
     get_schema(data)

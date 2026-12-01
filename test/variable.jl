@@ -179,3 +179,14 @@ end
     w = setmeta(v, "b" => 2)
     @test tdimnum(w) == 2 && getmeta(w) == Dict("a" => 1, "b" => 2)
 end
+
+@testitem "setmeta and setmeta! write keys in the metadata's key type" begin
+    using SpaceDataModel: DataVariable
+    v = DataVariable([1.0]; metadata = Dict{String, Any}("units" => "nT"))
+    @test getmeta(setmeta(v; units = "T")) == Dict("units" => "T") && v[:units] == "nT"
+    w = setmeta(v, Dict{String, Any}())
+    setmeta!(w; units = "T")
+    @test getmeta(w) == Dict("units" => "T") && v[:units] == "nT"
+    setmeta!(v, :units => "T"; scale = 2)
+    @test getmeta(v) == Dict("units" => "T", "scale" => 2)
+end

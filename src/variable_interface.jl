@@ -49,13 +49,15 @@ Get metadata for object `x`. If `x` does not have metadata, return `NoMetadata()
 getmeta(x) = @getproperty x (:meta, :metadata) NoMetadata()
 getmeta(x::AbstractDict) = x
 
-# like `get`, with String ↔ Symbol coercion and a safety net for other key-type
-# mismatches (some AbstractDicts, e.g. JSON.Object, error instead of returning default)
-_get(x, key, default) = get(x, key, default)
-_get(x::NamedTuple, key::String, default) = get(x, Symbol(key), default)
-_get(x::AbstractDict{String}, key::Symbol, default) = get(x, String(key), default)
-_get(x::AbstractDict{Symbol}, key::String, default) = get(x, Symbol(key), default)
-_get(x::AbstractDict, key, default) = key isa keytype(x) ? get(x, key, default) : default
+# String and Symbol keys are interchangeable on metadata keyed by one of them
+_metakey(::Union{NamedTuple, AbstractDict{Symbol}}, key::String) = Symbol(key)
+_metakey(::AbstractDict{String}, key::Symbol) = String(key)
+_metakey(_, key) = key
+
+# like `get`, with a safety net for key-type mismatches
+# (some AbstractDicts, e.g. JSON.Object, error instead of returning default)
+_get(x, key, default) = get(x, _metakey(x, key), default)
+_get(x::AbstractDict, key, default) = (k = _metakey(x, key)) isa keytype(x) ? get(x, k, default) : default
 
 """
     getmeta(x, key, default=nothing)
@@ -72,37 +74,36 @@ units(v) = get_schema(v)(v, :unit)
     setmeta!(x, key => value, ...; symbolkey => value2, ...)
     setmeta!(x, dict::AbstractDict)
 
-Update metadata for object `x` in-place and return `x`; throws a `MethodError` if the metadata does not support `push!`/`merge!` (use `setmeta` then).
-
-The arguments could be multiple key-value pairs or a dictionary of metadata; keyword arguments are also accepted.
+Update metadata for object `x` in-place and return `x`; throws a `MethodError` if the metadata does not support `setindex!` (use `setmeta` then).
+On String- or Symbol-keyed metadata, keys are converted to that key type.
 
 # Examples
 ```julia
-setmeta!(x, :units => "m/s", :source => "sensor")
-setmeta!(x, Dict(:units => "m/s", :quality => "good"))
-setmeta!(x; units="m/s", calibrated=true)
+setmeta!(x, "UNITS" => "m/s", :source => "sensor")
+setmeta!(x, Dict("UNITS" => "m/s"))
+setmeta!(x; units = "m/s", calibrated = true)
 ```
 """
-function setmeta! end
-
 function setmeta!(x, args...; kw...)
     m = getmeta(x)
-    for a in args
-        a isa Pair ? push!(m, a) : merge!(m, a)
+    for (k, v) in _entries(args, kw)
+        m[_metakey(m, k)] = v
     end
-    merge!(m, kw)
     return x
 end
 
 """
-    setmeta(x, key => value, ...; symbolkey => value2, ...)
-    setmeta(x, dict::AbstractDict)
+    setmeta(x, args...; kw...)
 
-Update metadata for object `x` for key `key` to have value `value` and return `x`.
+Like [`setmeta!`](@ref) but returns a copy of `x` with updated metadata, leaving `x` unchanged.
 """
-function setmeta end
-
-function setmeta(x, args::Pair...; kw...)
-    return setproperties(x, (; metadata = _merge(getmeta(x), Dict(args...), kw)))
+function setmeta(x, args...; kw...)
+    m = getmeta(x)
+    updates = Dict(_metakey(m, k) => v for (k, v) in _entries(args, kw))
+    metadata = m isa AbstractDict && isempty(updates) ? copy(m) : _merge(m, updates)
+    return setproperties(x, (; metadata))
 end
-setmeta(x, dict::AbstractDict) = setproperties(x, (; metadata = _merge(getmeta(x), dict)))
+
+_entries(args, kw) = (kv for a in (args..., kw) for kv in _pairs(a))
+_pairs(p::Pair) = (p,)
+_pairs(x) = pairs(x)
