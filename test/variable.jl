@@ -138,6 +138,12 @@ end
     P = DataVariable(rand(3, 2); name = "P")
     c = only(coords(DataVariable(rand(2, 3); coords = ((2, 1) => P,))))
     @test c == ((1, 2) => permutedims(P)) && name(last(c)) == "P"
+    # by name
+    w = DataVariable(rand(2, 3); dims = (1 => DataVariable(1:2; name = "x"),), coords = (lab, (2, 1) => P))
+    @test coords(w, "P") == coords(w, :P) == permutedims(P) && coords(w[2, :], "P") == P[:, 2] && dims(w, :x) == 1:2
+    @test_throws KeyError coords(w, "Q")
+    @test_throws KeyError coords(w, "")
+    @test_throws ArgumentError coords(DataVariable(rand(3); coords = (1 => P[:, 1], 1 => P[:, 2])), "P")
     @test_throws DimensionMismatch DataVariable(rand(2, 3); time = 2 => ts, coords = (1 => ["a"],))
 end
 

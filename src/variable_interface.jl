@@ -8,7 +8,7 @@ name(v) = @getproperty v (:name,) getmeta(v, "name", "")
     dims(x, i)
     dims(x, name)
 
-The dimensions of object `x`, its `i`-th dimension, or the dimension associated with the given `name`.
+The dimensions of object `x`, its `i`-th dimension, or the dimension associated with the given `name` (a string or `Symbol`).
 A dimension without coordinates is `nothing`, the default (see [`AbstractDataVariable`](@ref) for its `dims` field default).
 
 A dimension may be time-varying or dependent on other dimensions; in such cases,
@@ -19,8 +19,11 @@ function dims end
 dims(x) = ntuple(i -> dims(x, i), ndims(x))
 dims(x, i) = nothing
 
-dims(x, s::Union{String, Symbol}) = dims(x, @something _dimnum(x, s) error("Dimension $s not found"))
-_dimnum(x, s) = findfirst(i -> name(dims(x, i)) == s, 1:ndims(x))
+dims(x, s::Union{AbstractString, Symbol}) = dims(x, @something _dimnum(x, s) error("Dimension $s not found"))
+_dimnum(x, s) = findfirst(i -> _isnamed(dims(x, i), s), 1:ndims(x))
+_isnamed(c, s) = _samename(name(c), s)
+_samename(n::Union{AbstractString, Symbol}, s) = (ns = string(n); !isempty(ns) && ns == string(s))
+_samename(_, _) = false
 
 # DEPEND_1 is the first non-time dimension, wherever time is stored; `nothing` for a time series vector.
 depend_1_dimnum(x) = ndims(x) - hastimedim(x) < 1 ? nothing : tdimnum(x) == 1 ? 2 : 1
@@ -31,10 +34,18 @@ end
 
 """
     coords(x)
+    coords(x, name)
 
-Coordinates of `x` besides its [`dims`](@ref), `axes => values` with `axes` a tuple, e.g. the labels of a dimension that has values.
+Coordinates of `x` besides its [`dims`](@ref), `axes => values` with `axes` a tuple, e.g. the labels of a dimension that has values;
+or the values of the one named `name` (a string or `Symbol`), throwing a `KeyError` if none matches and an `ArgumentError` if several do.
 """
 coords(x) = ()
+function coords(x, s::Union{AbstractString, Symbol})
+    found = [c for c in coords(x) if _isnamed(last(c), s)]
+    isempty(found) && throw(KeyError(s))
+    length(found) == 1 || throw(ArgumentError("coordinates along axes $(join(map(first, found), ", ")) are all named $s"))
+    return last(only(found))
+end
 
 # A DEPEND_1 of strings names its entries. Dimensions follow slicing, so the labels stay aligned.
 dimlabels(x) = x isa AbstractArray ? _strings(depend_1(x)) : nothing
