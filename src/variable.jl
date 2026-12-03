@@ -254,7 +254,10 @@ _static(g, t::Integer, ::Val{0}) = throw(ArgumentError("time dimension $t out of
 # Position of the time axis `D` among `dims` (`Val(D)`, or `Val(D) => keys`), from their types.
 @generated function _newtdim(dims::Tuple, ::Val{D}) where {D}
     isnothing(D) && return nothing
-    return findfirst(T -> T <: Union{Val{D}, Pair{Val{D}}}, Tuple(dims.parameters))
+    for (i, T) in enumerate(dims.parameters)
+        T <: Union{Val{D}, Pair{Val{D}}} && return i
+    end
+    return nothing
 end
 
 # `Val` positions of the non-scalar indices, from their types so the result is inferable at any `ndims`.

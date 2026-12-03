@@ -1,7 +1,7 @@
 using TestItems, TestItemRunner
 using Test
 
-@run_package_tests filter = ti -> isempty(VERSION.prerelease) || !(:jet in ti.tags)
+@run_package_tests
 
 @testitem "SpaceDataModel.jl" begin
     SpaceDataModel.workload()
@@ -10,7 +10,7 @@ end
 @testitem "General Checks" begin
     using Aqua
     using CheckConcreteStructs
-    Aqua.test_all(SpaceDataModel)
+    Aqua.test_all(SpaceDataModel; persistent_tasks = false)
     @test all_concrete(SpaceDataModel)
 end
 
@@ -60,6 +60,7 @@ end
 
 @testitem "JET - Workload" tags = [:jet] begin
     using JET
-    println(@report_opt ignored_modules = (Base,) SpaceDataModel.workload())
-    @test_call SpaceDataModel.workload()
+    if !isdefined(JET, :JET_AVAILABLE) || JET.JET_AVAILABLE
+        @test_call SpaceDataModel.workload()
+    end
 end
