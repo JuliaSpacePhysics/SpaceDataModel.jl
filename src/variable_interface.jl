@@ -41,11 +41,16 @@ or the values of the one named `name` (a string or `Symbol`), throwing a `KeyErr
 """
 coords(x) = ()
 function coords(x, s::Union{AbstractString, Symbol})
-    found = [c for c in coords(x) if _isnamed(last(c), s)]
-    isempty(found) && throw(KeyError(s))
-    length(found) == 1 || throw(ArgumentError("coordinates along axes $(join(map(first, found), ", ")) are all named $s"))
-    return last(only(found))
+    found = nothing
+    for c in coords(x)
+        _isnamed(last(c), s) || continue
+        isnothing(found) || _dupcoord(x, s)
+        found = c
+    end
+    isnothing(found) && throw(KeyError(s))
+    return last(found)
 end
+@noinline _dupcoord(x, s) = throw(ArgumentError("coordinates along axes $(join((first(c) for c in coords(x) if _isnamed(last(c), s)), ", ")) are all named $s"))
 
 # A DEPEND_1 of strings names its entries. Dimensions follow slicing, so the labels stay aligned.
 dimlabels(x) = x isa AbstractArray ? _strings(depend_1(x)) : nothing
