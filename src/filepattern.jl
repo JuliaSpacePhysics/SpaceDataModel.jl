@@ -1,10 +1,13 @@
 using Dates
 
-# A `{}` date format. `Dates` renders every field but `j`, so the body splits into `DateFormat`
-# chunks and the widths of `j` runs.
+# A `{}` date format, tokenized into literal strings and `(code, width)` specifiers so
+# formatting stays concretely typed (no dynamic `DateFormat` construction/dispatch) and
+# handles `j` (day of year) uniformly.
+const _DateToken = Union{String,Tuple{Char,Int}}
+
 struct DatePart
     body::String  # As written: what `show` reproduces.
-    tokens::Vector{Union{DateFormat,Int}}
+    tokens::Vector{_DateToken}
     stop::Bool  # `{t1:…}`: the step's end rather than its start.
 end
 DatePart(body::AbstractString, stop::Bool=false) = DatePart(body, _tokens(body), stop)
@@ -72,21 +75,81 @@ end
 """Fill keywords and `t`, giving a URL."""
 (p::FilePattern)(t; kw...) = isempty(kw) ? _render(p, t) : p(; kw...)(t)
 
-function _tokens(body)
-    ts = Union{DateFormat,Int}[]
-    i = firstindex(body)
-    for m in eachmatch(r"j+", body)
-        m.offset > i && push!(ts, DateFormat(body[i:prevind(body, m.offset)]))
-        push!(ts, length(m.match))
-        i = m.offset + ncodeunits(m.match)
+const _DATE_CODES = ('y', 'Y', 'm', 'u', 'U', 'e', 'E', 'd', 'H', 'I', 'M', 'S', 's', 'p', 'j')
+
+function _tokens(body::AbstractString)
+    ts = _DateToken[]
+    lit = IOBuffer()
+    i, n = firstindex(body), lastindex(body)
+    while i <= n
+        c = body[i]
+        if c == '\\' && i < n
+            i = nextind(body, i)
+            write(lit, body[i])
+            i = nextind(body, i)
+        elseif c in _DATE_CODES
+            position(lit) > 0 && push!(ts, String(take!(lit)))
+            w = 1
+            j = nextind(body, i)
+            while j <= n && body[j] == c
+                w += 1
+                j = nextind(body, j)
+            end
+            push!(ts, (c, w))
+            i = j
+        else
+            write(lit, c)
+            i = nextind(body, i)
+        end
     end
-    i <= lastindex(body) && push!(ts, DateFormat(body[i:end]))
+    position(lit) > 0 && push!(ts, String(take!(lit)))
     return ts
 end
 
 function _format(io::IO, d::DatePart, dt)
     for tok in d.tokens
-        tok isa Int ? print(io, string(dayofyear(dt); pad=tok)) : Dates.format(io, dt, tok)
+        tok isa String ? write(io, tok) : _format_field(io, tok[1], tok[2], dt)
+    end
+end
+
+function _format_field(io::IO, c::Char, w::Int, dt)
+    if c == 'y'
+        str = string(year(dt); pad=w)
+        l = lastindex(str)
+        print(io, l == w ? str : SubString(str, l - (w - 1), l))
+    elseif c == 'Y'
+        print(io, string(year(dt); pad=w))
+    elseif c == 'm'
+        print(io, string(month(dt); pad=w))
+    elseif c == 'd'
+        print(io, string(day(dt); pad=w))
+    elseif c == 'j'
+        print(io, string(dayofyear(dt); pad=w))
+    elseif c == 'H'
+        print(io, string(hour(dt); pad=w))
+    elseif c == 'I'
+        h = hour(dt)
+        print(io, string(h > 12 ? h - 12 : h == 0 ? 12 : h; pad=w))
+    elseif c == 'M'
+        print(io, string(minute(dt); pad=w))
+    elseif c == 'S'
+        print(io, string(second(dt); pad=w))
+    elseif c == 's'
+        ms = millisecond(dt)
+        str = ms % 100 == 0 ? string(div(ms, 100)) :
+              ms % 10 == 0 ? string(div(ms, 10); pad=2) :
+              string(ms; pad=3)
+        print(io, rpad(str, w, '0'))
+    elseif c == 'u'
+        print(io, monthabbr(month(dt)))
+    elseif c == 'U'
+        print(io, monthname(month(dt)))
+    elseif c == 'e'
+        print(io, dayabbr(dayofweek(dt)))
+    elseif c == 'E'
+        print(io, dayname(dayofweek(dt)))
+    elseif c == 'p'
+        print(io, hour(dt) < 12 ? "AM" : "PM")
     end
 end
 

@@ -32,6 +32,13 @@
           "https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/avg/2012/02/goes13/netcdf/g13_xrs_1m_20120201_20120229.nc"
     @test goes(Date(2012, 2, 15)) == goes(Date(2012, 2))  # mid-step instants render the step's file
     @test repr(goes) == "FilePattern($(repr("https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/avg/{t:yyyy}/{t:mm}/goes13/netcdf/g13_xrs_1m_{t:yyyymm}01_{t1:yyyymmdd}.nc")); cadence = 1 month)"
+
+    # All Dates specifiers and backslash escapes match `Dates.format`.
+    fmt = "yy_yyyy_YY_m_mm_u_U_e_E_d_dd_HH_II_MM_SS_s_sss_p_\\y\\m"
+    p_all = FilePattern("{t:$fmt}"; cadence=Millisecond(1))
+    for dt in (DateTime(2020, 1, 2, 0, 5, 9, 0), DateTime(2020, 10, 15, 13, 45, 59, 40), DateTime(2020, 12, 31, 12, 0, 0, 123))
+        @test p_all(dt) == Dates.format(dt, DateFormat(fmt))
+    end
 end
 
 @testitem "FilePattern rejects bad patterns" begin
