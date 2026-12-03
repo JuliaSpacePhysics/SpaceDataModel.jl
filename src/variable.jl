@@ -84,8 +84,11 @@ function _coord(axs::NTuple{K, Int}, data::AbstractArray) where {K}
     allunique(axs) || throw(ArgumentError("coordinate axes $axs repeat"))
     issorted(axs) && return Coord(axs, data)
     p = sortperm(collect(axs))
-    return Coord(ntuple(j -> axs[p[j]], Val(K)), PermutedDimsArray(data, p))
+    return Coord(ntuple(j -> axs[p[j]], Val(K)), _permuted(data, p))
 end
+# A coordinate variable keeps its name, metadata and own coordinates.
+_permuted(data, p) = PermutedDimsArray(data, p)
+_permuted(data::AbstractDataVariable, p) = rebuild(data, PermutedDimsArray(parent(data), p), Tuple(map(Val, p)))
 
 """
     DataVariable(data; time = nothing, dims = (), coords = (), metadata = Dict(), name = metadata["name"])

@@ -110,7 +110,7 @@ end
 end
 
 @testitem "coordinates" begin
-    using SpaceDataModel: DataVariable, coords, dims, rebuild, rekey, times
+    using SpaceDataModel: DataVariable, coords, dims, name, rebuild, rekey, times
     using TimeseriesUtilities: tmean
     using Dates
     ts = DateTime(2020) .+ Day.(0:2)
@@ -135,8 +135,9 @@ end
     # explicit keys equal to the axis are a coordinate, sliced with the data
     @test dims(DataVariable(rand(3); dims = (1 => 1:3,))[2:3], 1) == 2:3
     @test dims(DataVariable(rand(3, 2); time = 2 => ts[1:2], dims = (1 => 1.0:3.0,))[2:3, :], 1) == 2.0:3.0
-    P = rand(3, 2)
-    @test only(coords(DataVariable(rand(2, 3); coords = ((2, 1) => P,)))) == ((1, 2) => permutedims(P))
+    P = DataVariable(rand(3, 2); name = "P")
+    c = only(coords(DataVariable(rand(2, 3); coords = ((2, 1) => P,))))
+    @test c == ((1, 2) => permutedims(P)) && name(last(c)) == "P"
     @test_throws DimensionMismatch DataVariable(rand(2, 3); time = 2 => ts, coords = (1 => ["a"],))
 end
 
