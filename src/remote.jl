@@ -62,24 +62,36 @@ When the directory cannot be listed (e.g., the server is down), the highest vers
 
 A field matches any width and any separator (e.g., `v03`, `v03.06`, `v03_01`, `v1.1.10`). 
 A name may carry more than one, as MAVEN's `…_v02_r00.cdf` does; fields rank left to right.
+
+`{a,b}` in the file name matches either text; the highest version among them wins, then the first listed in the braces.
 """
 function resolve_url(url; refresh=false, dir=datadir())
-    occursin('*', url) || return url
+    wild(s) = occursin('*', s) || occursin(_BRACES, s)
+    wild(url) || return url
     parent, name = _split_url(url)
-    occursin('*', parent) &&
+    wild(parent) &&
         throw(ArgumentError("wildcard outside the file name of $(repr(url)); a directory cannot be listed unless it is named"))
-    re = _name_regex(name)
     names = @something(tryreaddir(parent; refresh), _cached_names(parent, dir), return nothing)
     best, bestkey = nothing, nothing
-    for n in names
+    for re in _name_regex.(_expand_braces(name)), n in names
         m = match(re, n)
         isnothing(m) && continue
-        key = mapreduce(_numkey, vcat, m.captures)
+        key = mapreduce(_numkey, vcat, m.captures; init=Int[])
         if isnothing(bestkey) || key > bestkey
             best, bestkey = n, key
         end
     end
     return isnothing(best) ? nothing : parent * best
+end
+
+const _BRACES = r"\{([^{}]*,[^{}]*)\}"
+
+# Shell-style: `{a,b}_{c,d}` gives `a_c`, `a_d`, `b_c`, `b_d`.
+function _expand_braces(s, out=String[])
+    m = match(_BRACES, s)
+    isnothing(m) && return push!(out, s)
+    foreach(alt -> _expand_braces(replace(s, m.match => alt; count=1), out), split(something(m[1]), ','))
+    return out
 end
 
 _cached_names(url, dir) = (path = local_path(url, dir); isdir(path) ? readdir(path) : nothing)
@@ -164,11 +176,8 @@ end
 
 # `*` stands for a version field, so it matches digits and the separators archives write between
 # them -- not `[^/]*`, which would let a sibling like `…_v01_beta.cdf` answer for `…_v*.cdf`.
-# `Regex * String` quotes the literal pieces.
-function _name_regex(name)
-    pieces = split(name, '*')
-    return *(r"^", first(pieces), (r"([0-9][0-9._-]*)" * p for p in pieces[2:end])..., r"\z")
-end
+# `\Q…\E` quotes the literal pieces.
+_name_regex(name) = Regex("^\\Q" * replace(name, "*" => "\\E([0-9][0-9._-]*)\\Q") * "\\E\\z")
 
 # Ordering on the version's integer fields so `v1.1.10` outranks `v1.1.2`.
 _numkey(v) = Int[parse(Int, m.match) for m in eachmatch(r"\d+", v)]

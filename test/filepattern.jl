@@ -21,6 +21,8 @@
     @test repr(FilePattern("v{version|02}.cdf"; version = "*")) == "FilePattern(\"v*.cdf\")"
     @test repr(two) == "FilePattern(\"{probe|U}/l2/{probe}_l2_{t:yyyymmdd}.cdf\")"
 
+    @test FilePattern("{dn,sci}_g{id}_{t:yyyymmdd}.nc"; id=16)(Date(2022, 4, 25)) == "{dn,sci}_g16_20220425.nc"
+
     # A Date carries no hour, but an hourly pattern must still render
     @test FilePattern("f_{t:yyyymmddHH}.cdf"; cadence=Hour(1))(Date(2020, 10, 1)) == "f_2020100100.cdf"
 

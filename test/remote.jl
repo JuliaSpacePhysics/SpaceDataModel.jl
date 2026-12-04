@@ -60,6 +60,14 @@ end
     @test resolve_url("$(dir)mvn_swi_l2_coarsearc3d_20200101_v*_r*.cdf") ==
           "$(dir)mvn_swi_l2_coarsearc3d_20200101_v02_r01.cdf"
 
+    # GOES SGPS files were renamed, with both names published for several days.
+    sgps(day, v="*") = "$(dir){dn,sci}_sgps_d$(day)_v$v.nc"
+    seed!(["dn_sgps_d20220424_v2-0-0.nc", "dn_sgps_d20220425_v2-0-0.nc", "sci_sgps_d20220425_v3-0-0.nc"])
+    @test resolve_url(sgps(20220424)) == "$(dir)dn_sgps_d20220424_v2-0-0.nc"
+    @test resolve_url(sgps(20220425)) == "$(dir)sci_sgps_d20220425_v3-0-0.nc"
+    @test resolve_url(sgps(20220425, "2-0-0")) == "$(dir)dn_sgps_d20220425_v2-0-0.nc"
+    @test isnothing(resolve_url(sgps(20220426)))
+
     seed!(["unrelated.cdf"])
     @test isnothing(resolve_url("$(dir)f_20210808_v*.cdf"))
 

@@ -47,7 +47,8 @@ render its value uppercased, lowercased, or zero-padded to a minimum width of `N
 
 Keywords may be filled at construction, when specializing, or at the call; every one must be filled
 before a name is rendered. Filling a keyword with `"*"` leaves a wildcard for [`resolve_url`](@ref)
-to match against the archive's listing.
+to match against the archive's listing. `{a,b}` in the file name
+matches either text, still resolving to one file per step.
 
 ```jldoctest
 julia> using Dates
@@ -194,6 +195,7 @@ function _placeholder(body, s)
     isempty(body) && throw(ArgumentError("empty placeholder '{}' in pattern $(repr(s))"))
     i = findfirst(':', body)
     if isnothing(i)
+        occursin(',', body) && return "{$body}"  # Alternatives, left for `resolve_url`.
         j = findfirst('|', body)
         isnothing(j) && return KeyPart(Symbol(body), nothing)
         name = Symbol(body[1:prevind(body, j)])
