@@ -84,7 +84,6 @@ function _fuse(parts)
     return out
 end
 
-"""Fill keywords and `t`, giving a URL."""
 (p::FilePattern)(t; kw...) = isempty(kw) ? _render(p, t) : p(; kw...)(t)
 
 const _DATE_CODES = ('y', 'Y', 'm', 'u', 'U', 'e', 'E', 'd', 'H', 'I', 'M', 'S', 's', 'p', 'j')

@@ -16,6 +16,7 @@ Base.parent(p::Product) = p.dataset
 name(p::Product) = getmeta(p, "name", p.variable)
 _getdata(p::Product, t0, t1; kwargs...) = getdata(parent(p), t0, t1; kwargs...)[p.variable]
 available(p::Product, args...; kwargs...) = available(parent(p), args...; kwargs...)
+remotefiles(p::Product, args...; kwargs...) = remotefiles(parent(p), args...; kwargs...)
 
 
 """
@@ -34,6 +35,7 @@ Transformed(f, source; metadata=NoMetadata(), kwargs...) =
 
 _getdata(t::Transformed, t0, t1; kwargs...) = t.f(getdata(t.source, t0, t1; kwargs...))
 available(t::Transformed, args...; kwargs...) = available(t.source, args...; kwargs...)
+remotefiles(t::Transformed, args...; kwargs...) = remotefiles(t.source, args...; kwargs...)
 
 # Any package method outranks this one
 function getdata(x::DataSource, t0, t1; kwargs...)

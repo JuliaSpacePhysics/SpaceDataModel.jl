@@ -25,15 +25,16 @@ selectors(ds) = ds.selectors
 _getdata(ds::Dataset, t0, t1; kwargs...) = getdata(ds.source, t0, t1; kwargs...)
 
 available(ds::Dataset, args...; kwargs...) = available(ds.source, args...; kwargs...)
+remotefiles(ds::Dataset, args...; kwargs...) = remotefiles(ds.source, args...; kwargs...)
 
 """
-    Archive(pattern, reader=(paths, t0, t1) -> paths)
+    Archive(pattern, reader=(paths, t0, t1; kw...) -> paths)
 
 A source mirroring a URL-per-step archive: [`remotefiles`](@ref) enumerates,
-[`localize`](@ref) caches, `reader(paths, t0, t1)` opens and returns data over `[t0, t1)`.
+[`localize`](@ref) caches, `reader` opens and returns data over `[t0, t1)`.
 
-Unpublished steps are dropped, a gap being normal; a range publishing nothing throws, since no
-reader can open an empty file list.
+[`getdata`](@ref) takes `version`, `refresh`, `dir`, `update` and `ntasks` for those two steps and
+passes other keywords to `reader`. It throws if the range has no published file.
 """
 struct Archive{P,R} <: DataSource
     pattern::P
@@ -42,10 +43,11 @@ end
 
 Archive(pattern) = Archive(pattern, (paths, t0, t1) -> paths)
 
-function _getdata(a::Archive, t0, t1; version="*", refresh=false, dir=datadir(), update=false, ntasks=4)
-    urls = remotefiles(a.pattern, t0, t1; refresh, version, dir)
+function _getdata(a::Archive, t0, t1; version="*", refresh=false, dir=datadir(), update=false, ntasks=4, kw...)
+    urls = remotefiles(a, t0, t1; refresh, version, dir)
     isempty(urls) && _no_files(a.pattern, t0, t1; version)
-    return a.reader(localize(urls; dir, update, ntasks), t0, t1)
+    paths = localize(urls; dir, update, ntasks)
+    return a.reader(paths, t0, t1; kw...)
 end
 
 # The default `==` is `===`, which compares mutable fields (vectors, dicts) by identity.
@@ -58,7 +60,6 @@ end
 
 available(a::Archive, args...; kw...) = available(a.pattern, args...; kw...)
 remotefiles(a::Archive, args...; kw...) = remotefiles(a.pattern, args...; kw...)
-remotefiles(ds::Dataset, args...; kwargs...) = remotefiles(ds.source, args...; kwargs...)
 
 # Selection pins a dataset by rebuilding its source with the pinned values (`pin`).
 _bind(src, fills) = src

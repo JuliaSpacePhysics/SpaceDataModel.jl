@@ -1,1 +1,2 @@
 - `FilePattern` accepts zero-padded selectors such as `goes{satellite|02}`.
+- `getdata` forwards reader options through `Archive`. `remotefiles` works on products and transformations.

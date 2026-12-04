@@ -84,15 +84,6 @@ end
 
 _cached_names(url, dir) = (path = local_path(url, dir); isdir(path) ? readdir(path) : nothing)
 
-"""
-    remotefiles(p::FilePattern, t0, t1; refresh=false, version="*", dir=datadir(), kw...) :: Vector{String}
-
-URLs of the files over `[t0, t1)`. Steps with no published file are dropped
-rather than an error, since a gap in an archive is normal.
-
-Keywords fill `p`'s placeholders; `version` defaults to the `*` wildcard, picking the highest
-listed. `refresh=true` bypasses memoized directory listings.
-"""
 remotefiles(p::FilePattern, t0, t1; kw...) = String[u for (_, u) in _resolve_steps(p, t0, t1; kw...) if !isnothing(u)]
 available(p::FilePattern, t0, t1; kw...) = DateTime[t for (t, u) in _resolve_steps(p, t0, t1; kw...) if !isnothing(u)]
 

@@ -11,7 +11,7 @@ A lightweight data model package for space/heliospheric science: datasets with s
 using Pkg; Pkg.add("SpaceDataModel")
 using SpaceDataModel
 
-pattern = FilePattern("https://data.elfin.ucla.edu/{probe}/l2/{probe}_l2_epd_{t:yyyymmdd}_v{version}.cdf")
+pattern = FilePattern("https://data.elfin.ucla.edu/{probe}/l2/epd/fast/electron/{t:yyyy}/{probe}_l2_epdef_{t:yyyymmdd}_v{version}.cdf")
 epd = Dataset("epd", Archive(pattern);  # a reader(paths, t0, t1) opens and trims, e.g. Archive(pattern, cdfopen)
     selectors = (; probe = ("ela", "elb")))
 reg = Registry("EPD", [epd]; defaults = (; probe = "ela"))
@@ -19,6 +19,7 @@ reg = Registry("EPD", [epd]; defaults = (; probe = "ela"))
 filter(reg; probe = "elb")    # discovery path: keeps matching rows
 ds = reg[probe = "elb"]       # select the only matching dataset, or an error listing the domains
 keys(reg); reg["epd"]         # dataset names; one by name
+remotefiles(ds["elb_pef_hs_Epat_nflux"], "2021-08-08", "2021-08-09")  # inspect source URLs
 getdata(ds, "2021-08-08", "2021-08-09")    # enumerate remote files, cache, open
 ```
 
@@ -82,7 +83,7 @@ paths = localize(urls)                          # cached local copies
 
 Files cache under `$SPACE_DATA_DIR` (default `~/.cache/spacedata`).
 
-Placeholder syntax and cadence: docstring of `FilePattern` in [`src/filepattern.jl`](src/filepattern.jl); fetching in [`src/remote.jl`](src/remote.jl).
+See [`FilePattern`](src/filepattern.jl) for placeholders and cadence, [`Archive`](src/dataset.jl) for reader options, and [`remotefiles`](src/SpaceDataModel.jl) for version selection and listing refresh.
 
 ## References
 
