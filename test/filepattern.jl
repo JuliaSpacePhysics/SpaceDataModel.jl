@@ -11,10 +11,14 @@
     @test_throws ArgumentError p(Date(2020, 10, 1); probe="ela")
     @test endswith(p(Date(2020, 10, 1); probe="ela", version="03"), "_v03.cdf")
 
-    # One selector spelled two ways along the path: `|U`/`|L` case modifiers
+    # One selector spelled two ways along the path: `|U`/`|L` case and `|0N` zero-padding modifiers
     two = FilePattern("{probe|U}/l2/{probe}_l2_{t:yyyymmdd}.cdf")
     @test two(Date(2026, 4, 1); probe = "ts2") == "TS2/l2/ts2_l2_20260401.cdf"
     @test_throws ArgumentError FilePattern("{probe|X}.cdf")
+    @test_throws ArgumentError FilePattern("{probe|0}.cdf")
+    @test_throws ArgumentError FilePattern("{probe|003}.cdf")
+    @test_throws ArgumentError FilePattern("{probe|099999999999999999999}.cdf")
+    @test repr(FilePattern("v{version|02}.cdf"; version = "*")) == "FilePattern(\"v*.cdf\")"
     @test repr(two) == "FilePattern(\"{probe|U}/l2/{probe}_l2_{t:yyyymmdd}.cdf\")"
 
     # A Date carries no hour, but an hourly pattern must still render
@@ -27,11 +31,13 @@
           "f_2020-10-01T05:00:00.cdf"
 
     # GOES monthly averages name both ends of the bin; the end is inclusive, and leap years count.
-    goes = FilePattern("https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/avg/{t:yyyy}/{t:mm}/goes13/netcdf/g13_xrs_1m_{t:yyyymm}01_{t1:yyyymmdd}.nc"; cadence=Month(1))
-    @test goes(Date(2012, 2)) ==
+    template = "https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/avg/{t:yyyy}/{t:mm}/goes{satellite|02}/netcdf/g{satellite|02}_xrs_1m_{t:yyyymm}01_{t1:yyyymmdd}.nc"
+    goes = FilePattern(template; cadence=Month(1))
+    @test repr(goes) == "FilePattern($(repr(template)); cadence = 1 month)"
+    @test endswith(goes(Date(2000, 2); satellite=8), "/goes08/netcdf/g08_xrs_1m_20000201_20000229.nc")
+    g13 = goes(; satellite="13")
+    @test g13(Date(2012, 2, 15)) ==
           "https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/avg/2012/02/goes13/netcdf/g13_xrs_1m_20120201_20120229.nc"
-    @test goes(Date(2012, 2, 15)) == goes(Date(2012, 2))  # mid-step instants render the step's file
-    @test repr(goes) == "FilePattern($(repr("https://www.ncei.noaa.gov/data/goes-space-environment-monitor/access/avg/{t:yyyy}/{t:mm}/goes13/netcdf/g13_xrs_1m_{t:yyyymm}01_{t1:yyyymmdd}.nc")); cadence = 1 month)"
 
     # All Dates specifiers and backslash escapes match `Dates.format`.
     fmt = "yy_yyyy_YY_m_mm_u_U_e_E_d_dd_HH_II_MM_SS_s_sss_p_\\y\\m"

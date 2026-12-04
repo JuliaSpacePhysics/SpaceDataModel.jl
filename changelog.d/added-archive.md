@@ -1,0 +1,1 @@
+- `FilePattern` accepts zero-padded selectors such as `goes{satellite|02}`.

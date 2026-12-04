@@ -13,13 +13,25 @@ end
 DatePart(body::AbstractString, stop::Bool=false) = DatePart(body, _tokens(body), stop)
 
 
-# A keyword placeholder; `case` is 'U'/'L' for `{name|U}`/`{name|L}`, '-' for `{name}`.
 struct KeyPart
     name::Symbol
-    case::Char
+    modifier::Union{Nothing,Char,Int}  # Case code or minimum width.
 end
-_apply(k::KeyPart, v) = (s = string(v); k.case == 'U' ? uppercase(s) : k.case == 'L' ? lowercase(s) : s)
-_kpstr(k::KeyPart) = k.case == '-' ? string(k.name) : string(k.name, '|', k.case)
+
+function _apply(k::KeyPart, v)
+    s = string(v)
+    m = k.modifier
+    m === 'U' && return uppercase(s)
+    m === 'L' && return lowercase(s)
+    # A wildcard must stay bare for resolve_url.
+    return m isa Int && s != "*" ? lpad(s, m, '0') : s
+end
+
+function _kpstr(k::KeyPart)
+    m = k.modifier
+    isnothing(m) && return string(k.name)
+    return string(k.name, m isa Int ? "|0" : "|", m)
+end
 
 const _Part = Union{String,DatePart,KeyPart}
 
@@ -30,8 +42,8 @@ A template for the names of an archive's files, one per `cadence`.
 
 Text in `{}` is a placeholder: `{t:fmt}` renders the step's start through the `Dates` format `fmt`
 (`{t:mm-dd}`, `{t:yyyyjjj}` with `j` for day of year) and `{t1:fmt}` the last instant it covers, for
-archives naming both ends. A name without a format is a keyword; `{name|U}` and `{name|L}` render
-its value upper- or lowercased. Everything else is literal.
+archives naming both ends. A name without a format is a keyword; `{name|U}`, `{name|L}`, and `{name|0N}`
+render its value uppercased, lowercased, or zero-padded to a minimum width of `N`. Everything else is literal.
 
 Keywords may be filled at construction, when specializing, or at the call; every one must be filled
 before a name is rendered. Filling a keyword with `"*"` leaves a wildcard for [`resolve_url`](@ref)
@@ -184,15 +196,18 @@ function _placeholder(body, s)
     i = findfirst(':', body)
     if isnothing(i)
         j = findfirst('|', body)
-        isnothing(j) && return KeyPart(Symbol(body), '-')
-        case = body[nextind(body, j):end]
-        case in ("U", "L") ||
-            throw(ArgumentError("unknown case modifier in {$body} of pattern $(repr(s)); use |U or |L"))
-        return KeyPart(Symbol(body[1:prevind(body, j)]), only(case))
+        isnothing(j) && return KeyPart(Symbol(body), nothing)
+        name = Symbol(body[1:prevind(body, j)])
+        mod = body[nextind(body, j):end]
+        mod in ("U", "L") && return KeyPart(name, only(mod))
+        m = match(r"^0([1-9][0-9]*)$", mod)
+        w = isnothing(m) ? 0 : something(tryparse(Int, something(m[1])), 0)
+        w > 0 || throw(ArgumentError("unknown modifier in {$body} of pattern $(repr(s)); use |U, |L, or |0N"))
+        return KeyPart(name, w)
     end
     name = body[1:prevind(body, i)]
     name in ("t", "t1") ||
-        throw(ArgumentError("unknown time {$name} in pattern $(repr(s)); use {t:…} or {t1:…}"))
+        throw(ArgumentError("unknown time {$name} in pattern $(repr(s)); use {t:…} or {t1:…} for times, {name|U}, {name|L}, or {name|0N} for keywords"))
     spec = body[nextind(body, i):end]
     isempty(spec) && throw(ArgumentError("empty date format in {$body} of pattern $(repr(s))"))
     return DatePart(spec, name == "t1")
