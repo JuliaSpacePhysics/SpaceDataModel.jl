@@ -26,6 +26,10 @@ end
     @test ds.metadata isa AbstractDict
     @test ds.metadata[:extra_key] == "value"
     ds.metadata[:other] = 1
+    attrs = Dict{String, Any}("a" => 1)
+    @test Dataset("d", nothing; metadata = attrs).metadata === attrs
+    ds2 = Dataset("d", nothing; metadata = attrs, units = "m")
+    @test ds2.metadata == Dict{String, Any}("a" => 1, "units" => "m")
 end
 
 @testitem "OverlayDict" begin

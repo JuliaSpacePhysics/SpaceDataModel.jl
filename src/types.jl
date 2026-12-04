@@ -26,7 +26,7 @@ struct Registry{D,MD}
 end
 
 function Registry(; name="", datasets=[], metadata=NoMetadata(), defaults=(;), kwargs...)
-    Registry(name, datasets, merge(metadata, kwargs), Selectors(defaults))
+    Registry(name, datasets, _mergemeta(metadata, kwargs), Selectors(defaults))
 end
 Registry(name, datasets; kw...) = Registry(; name, datasets, kw...)
 

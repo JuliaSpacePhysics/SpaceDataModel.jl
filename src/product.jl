@@ -10,7 +10,7 @@ struct Product{D,V,MD} <: DataSource
 end
 
 Product(dataset, variable; metadata=NoMetadata(), kwargs...) =
-    Product(dataset, variable, merge(metadata, kwargs))
+    Product(dataset, variable, _mergemeta(metadata, kwargs))
 
 Base.parent(p::Product) = p.dataset
 name(p::Product) = getmeta(p, "name", p.variable)
@@ -30,7 +30,7 @@ struct Transformed{F,S,MD} <: DataSource
 end
 
 Transformed(f, source; metadata=NoMetadata(), kwargs...) =
-    Transformed(f, source, merge(metadata, kwargs))
+    Transformed(f, source, _mergemeta(metadata, kwargs))
 
 _getdata(t::Transformed, t0, t1; kwargs...) = t.f(getdata(t.source, t0, t1; kwargs...))
 available(t::Transformed, args...; kwargs...) = available(t.source, args...; kwargs...)

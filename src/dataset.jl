@@ -16,7 +16,7 @@ over a time range via [`getdata`](@ref).
 `name` may carry `{selector}` placeholders, filled when selection pins open domains; a source templates itself the same way.
 """
 Dataset(name, source; selectors=(;), metadata=NoMetadata(), kwargs...) =
-    Dataset(String(name), Selectors(selectors), source, merge(metadata, kwargs))
+    Dataset(String(name), Selectors(selectors), source, _mergemeta(metadata, kwargs))
 
 Base.getindex(ds::AbstractDataset, var::Union{AbstractString,Symbol}) = Product(ds, var)
 

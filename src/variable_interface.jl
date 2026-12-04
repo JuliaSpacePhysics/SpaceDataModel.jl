@@ -115,9 +115,16 @@ Like [`setmeta!`](@ref) but returns a copy of `x` with updated metadata, leaving
 """
 function setmeta(x, args...; kw...)
     m = getmeta(x)
-    updates = Dict(_metakey(m, k) => v for (k, v) in _entries(args, kw))
-    metadata = m isa AbstractDict && isempty(updates) ? copy(m) : _merge(m, updates)
+    metadata = _mergemeta(m, _entries(args, kw))
+    metadata === m && m isa AbstractDict && (metadata = copy(m))
     return setproperties(x, (; metadata))
+end
+
+# Keys follow `m`'s key type; a plain `merge` would widen e.g. `Dict{String}` to `Any` with Symbol kwargs, even empty ones.
+# Returns `m` itself when there are no entries.
+function _mergemeta(m, entries)
+    updates = Dict(_metakey(m, k) => v for (k, v) in entries)
+    return isempty(updates) ? m : _merge(m, updates)
 end
 
 _entries(args, kw) = (kv for a in (args..., kw) for kv in _pairs(a))
