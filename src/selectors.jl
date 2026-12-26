@@ -44,7 +44,7 @@ _member(d::Vector{String}, v) = v in d
 
 _show_domain(::Type{Any}) = "*"
 _show_domain(d::String) = d
-_show_domain(d) = "{" * join(d, ",") * "}"
+_show_domain(d::Vector{String}) = "{" * join(d, ",") * "}"
 
 function Base.show(io::IO, s::Selectors)
     isempty(s) && return print(io, "(; )")
