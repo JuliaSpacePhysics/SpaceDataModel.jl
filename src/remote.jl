@@ -28,7 +28,8 @@ localize(urls::AbstractVector; ntasks=4, kw...) =
 localize(url; dir=datadir(), update=false) =
     localize(tmp -> _download(url, tmp), local_path(url); dir, update)
 
-function localize(fetch, path; dir=datadir(), update=false)
+# `::F` forces specialization for `--trim`; removable once JuliaLang/julia#65299 lands.
+function localize(fetch::F, path; dir=datadir(), update=false) where {F}
     path = joinpath(dir, path)
     _stale(_, update::Bool) = update
     _stale(path, age::Period) = unix2datetime(mtime(path)) + age < now(UTC)
@@ -152,12 +153,12 @@ function _listing(url)
     return nothing
 end
 
-function tryreaddir(path; refresh=false)::Union{Nothing,Vector{String}}
+function tryreaddir(path; refresh=false)
     url = endswith(path, '/') ? path : path * "/"
     task = lock(_LISTINGS_LOCK) do
         refresh || !haskey(_LISTINGS, url) ? (_LISTINGS[url] = Threads.@spawn _listing(url)) : _LISTINGS[url]
     end
-    names = fetch(task)
+    names = fetch(task)::Union{Nothing,Vector{String}}
     # Not memoized, so the next call retries rather than reading the directory as a gap for the session.
     isnothing(names) && lock(_LISTINGS_LOCK) do
         get(_LISTINGS, url, nothing) === task && delete!(_LISTINGS, url)
@@ -191,16 +192,16 @@ function local_path(uri, dir="")
     q = something(findfirst('?', s), lastindex(s) + 1)
     path = replace(s[begin:prevind(s, q)], r"[:*\"<>|]" => _percent)
     query = replace(s[q:end], r"[^A-Za-z0-9._~=&,+-]" => _percent)
-    return joinpath(dir, _shorten.(split(path * query, '/'; keepempty=false))...)
+    return joinpath([dir; _shorten.(split(path * query, '/'; keepempty=false))])
 end
 
 # File systems cap names at 255 bytes; a longer one keeps a prefix plus a hash of the whole.
-_shorten(name) = ncodeunits(name) <= 255 ? name :
+_shorten(name) = ncodeunits(name) <= 255 ? String(name) :
     string(name[begin:thisind(name, 200)], '~', bytes2hex(sha256(name))[1:16])
 
 _percent(c) = join("%" * uppercase(string(b; base=16, pad=2)) for b in codeunits(c))
 
-function _fetch_atomic(fetch, path)
+function _fetch_atomic(fetch::F, path) where {F}
     dir = dirname(path)
     mkpath(dir)
     tmp = tempname(dir; cleanup=false)
