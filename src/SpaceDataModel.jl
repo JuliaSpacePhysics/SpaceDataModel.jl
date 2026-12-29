@@ -62,6 +62,7 @@ include("schemas/schema.jl"); export get_schema, SchemaDict
 include("times.jl");        using .Times
 include("timeseries.jl")
 include("remote.jl");       export localize, resolve_url
+include("s3.jl");           using .S3: S3Listing; export S3Listing
 
 include("show.jl")
 include("workload.jl")

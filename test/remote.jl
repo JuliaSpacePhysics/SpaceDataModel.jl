@@ -37,10 +37,31 @@ end
     @test isempty(_index_names(""))
 end
 
-@testitem "redirected listings" begin
-    using SpaceDataModel: FilePattern, remotefiles, _listing
+@testitem "S3 and redirected listings" begin
+    using SpaceDataModel: FilePattern, Archive, S3Listing, remotefiles, _listing, S3
+    using Downloads: Response
     using Dates, Sockets
 
+    page(body) = "<?xml version=\"1.0\"?>\n<ListBucketResult>$body</ListBucketResult>\n"
+    key(name) = "<Contents><Key>$name</Key></Contents>"
+    @test S3.parse_page(page(key("g/2020/") * key("g/2020/x.nc"))) == (["x.nc"], "")
+    @test S3.parse_page(page(key("g/2020/a&amp;b.nc") * "<IsTruncated>true</IsTruncated><NextContinuationToken>t&amp;1</NextContinuationToken>")) == (["a&b.nc"], "t&1")
+    @test isnothing(S3.parse_page(page("<IsTruncated>true</IsTruncated>")))
+    @test isnothing(S3.parse_page("<ListBucketResult>" * key("g/x.nc")))  # cut transfer
+
+    @test S3.https_url("s3://noaa-goes16/ABI/x.nc") == "https://noaa-goes16.s3.amazonaws.com/ABI/x.nc"
+    @test S3.https_url("s3://archive.example.org/k/x.nc") == "https://s3.amazonaws.com/archive.example.org/k/x.nc"
+    @test S3.redirect_region!("test-west-bucket", Response(nothing, "u", 301, "", ["x-amz-bucket-region" => "us-west-2"]))
+    @test !S3.redirect_region!("test-west-bucket", Response(nothing, "u", 400, "", ["x-amz-bucket-region" => "us-west-2"]))
+    @test S3.redirect_region!("archive.example.org", Response(nothing, "u", 400, "", ["X-Amz-Bucket-Region" => "eu-south-1"]))
+    @test S3.https_url("s3://test-west-bucket/k/x.nc") == "https://test-west-bucket.s3.us-west-2.amazonaws.com/k/x.nc"
+    @test S3.https_url("s3://archive.example.org/k/x.nc") == "https://s3.eu-south-1.amazonaws.com/archive.example.org/k/x.nc"
+    delete!(S3.REGIONS, "test-west-bucket"); delete!(S3.REGIONS, "archive.example.org")
+
+    @test_throws ArgumentError Archive(FilePattern("https://h/b-other/f_{t:yyyymmdd}.nc"); list=S3Listing("https://h/b"))
+    @test Archive(FilePattern("https://h/{b}/f_{t:yyyymmdd}.nc"); list=S3Listing("https://h/b")) isa Archive
+
+    # Serves `routes[target]`, a body or a redirect's location, and 404 otherwise.
     routes = Dict{String,Any}()
     port, server = listenany(ip"127.0.0.1", 8100)
     @async while isopen(server)
@@ -55,13 +76,34 @@ end
         end
     end
     host = "http://127.0.0.1:$port"
+    list(prefix, token="") = "/bucket/?list-type=2&delimiter=/&prefix=$prefix" * (isempty(token) ? "" : "&continuation-token=$token")
     dir = mktempdir()
-    f = joinpath(dir, "127.0.0.1%3A$port", "old", "f_20200101_v1.nc")
-    mkpath(dirname(f)); touch(f)
+    p = FilePattern("$host/bucket/g/{t:yyyy}/f_{t:yyyymmdd}_v{version}.nc")
+    a = Archive(p; list=S3Listing("$host/bucket"))
+    days(x; kw...) = remotefiles(x, Date(2020, 1, 1), Date(2020, 1, 3); dir, kw...)
+    urls = ["$host/bucket/g/2020/f_20200101_v2.nc", "$host/bucket/g/2020/f_20200102_v1.nc"]
 
+    routes[list("g/2020/")] = page(key("g/2020/f_20200101_v1.nc") * "<IsTruncated>true</IsTruncated><NextContinuationToken>a+/=</NextContinuationToken>")
+    # A page that fails, or repeats, must not leave a partial listing behind.
+    @test isempty(@test_logs (:warn, "Remote directory not listed") match_mode=:any days(a))
+    routes[list("g/2020/", "a%2B%2F%3D")] = routes[list("g/2020/")]
+    @test isempty(@test_logs (:warn, "Remote directory not listed") match_mode=:any days(a))
+    routes[list("g/2020/", "a%2B%2F%3D")] = page(key("g/2020/f_20200101_v2.nc") * key("g/2020/f_20200102_v1.nc"))
+    @test days(a) == urls
+    # Direct S3Listing call normalizes missing trailing slash.
+    @test S3Listing("$host/bucket")("$host/bucket/g/2020") == ["f_20200101_v1.nc", "f_20200101_v2.nc", "f_20200102_v1.nc"]
+    routes[list("g/2020/")] = page("<KeyCount>0</KeyCount>")
+    @test days(a) == urls
+    @test isempty(@test_logs days(a; refresh=true))
+
+    # A bucket that answers with something else, or a directory retired to a landing page, falls back to the cache.
+    cached(path) = (f = joinpath(dir, "127.0.0.1%3A$port", path); mkpath(dirname(f)); touch(f))
+    cached("bucket/g/2020/f_20200101_v1.nc"); cached("old/f_20200101_v1.nc")
+    routes[list("g/2020/")] = "<html>maintenance</html>"
+    @test (@test_logs (:warn, "Remote directory not listed") match_mode=:any days(a; refresh=true)) == ["$host/bucket/g/2020/f_20200101_v1.nc"]
     routes["/old/"] = "Location" => "$host/landing"
     routes["/landing"] = "<html>moved</html>"
-    @test (@test_logs (:warn, "Remote directory not listed") match_mode=:any remotefiles(FilePattern("$host/old/f_{t:yyyymmdd}_v{version}.nc"), Date(2020, 1, 1), Date(2020, 1, 3); dir)) == ["$host/old/f_20200101_v1.nc"]
+    @test (@test_logs (:warn, "Remote directory not listed") match_mode=:any days(FilePattern("$host/old/f_{t:yyyymmdd}_v{version}.nc"))) == ["$host/old/f_20200101_v1.nc"]
     routes["/landing"] = "<a href=\"x.cdf\">x</a>"
     @test _listing("$host/old/") == ["x.cdf"]
     close(server)
@@ -169,6 +211,7 @@ end
 @testitem "local_path" begin
     using SpaceDataModel: local_path
     @test local_path("https://h.org/a/b.cdf", "/c") == joinpath("/c", "h.org", "a", "b.cdf")
+    @test local_path("s3://noaa-goes16/ABI/x.nc", "/c") == joinpath("/c", "noaa-goes16", "ABI", "x.nc")
     @test local_path("https://h.org:8080/q?t=00:00/x*", "/c") ==
           joinpath("/c", "h.org%3A8080", "q%3Ft=00%3A00%2Fx%2A")
     long = basename(local_path("https://h.org/q?" * "a"^300, "/c"))

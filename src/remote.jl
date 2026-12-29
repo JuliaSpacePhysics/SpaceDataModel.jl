@@ -66,7 +66,8 @@ A name may carry more than one, as MAVEN's `…_v02_r00.cdf` does; fields rank l
 
 `{a,b}` in the file name matches either text; the highest version among them wins, then the first listed in the braces.
 
-`list` overrides directory listing with a callable `dir -> Vector{String}`; `nothing` lists via HTML directory index.
+`list` overrides directory listing with a callable `dir -> Vector{String}` (such as [`S3Listing`](@ref));
+`nothing` lists `s3://` buckets via S3 and other URLs via HTML directory index.
 """
 function resolve_url(url; refresh=false, dir=datadir(), list=nothing)
     wild(s) = occursin('*', s) || occursin(_BRACES, s)
@@ -181,7 +182,7 @@ function _listing(url)
 end
 
 _dir_url(path) = endswith(path, '/') ? String(path) : string(path, '/')
-_default_list(dir::AbstractString) = _listing(dir)
+_default_list(dir::AbstractString) = startswith(dir, "s3://") ? S3.list(dir) : _listing(dir)
 _listing_key(dir, ::Nothing) = dir
 _listing_key(dir, list) = (dir, list)
 _evict_listing!(key, task) = lock(_LISTINGS_LOCK) do
@@ -255,7 +256,9 @@ function _fetch_atomic(fetch::F, path) where {F}
     end
 end
 
-_download(url, out) = retry(Downloads.download;
+_download(url, out) = startswith(url, "s3://") ? S3.download(url, out) : _download_http(url, out)
+
+_download_http(url, out) = retry(Downloads.download;
     delays=ExponentialBackOff(n=2, first_delay=2), check=(_, e) -> _retryable(e))(url, out)
 
 # curl 28/52/55/56: transfer timed out or cut. Unreachable hosts aren't retried: waiting only delays the cache fallback.
