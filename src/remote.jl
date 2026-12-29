@@ -143,14 +143,39 @@ _ok(resp) = resp isa Downloads.Response && (iszero(resp.status) || 200 <= resp.s
 _absent(url, resp) = resp isa Downloads.Response ? resp.status in (404, 410) :
     resp.code == 37 && !ispath(chopprefix(url, "file://"))
 
+function _get(url)
+    delays = ExponentialBackOff(n=2, first_delay=2)
+    state = iterate(delays)
+    while true
+        io = IOBuffer()
+        resp = request(url; output=io, throw=false)
+        if !_retryable_response(resp) || isnothing(state)
+            return resp, String(take!(io))
+        end
+        delay, next_state = state
+        sleep(delay)
+        state = iterate(delays, next_state)
+    end
+end
+
+_retryable_response(resp::Downloads.Response) = resp.status in (429, 503)
+_retryable_response(err::Downloads.RequestError) = _retryable(err)
+
+function _unlisted(url, reason)
+    @warn "Remote directory not listed" url reason
+    return nothing
+end
+_reason(resp) = resp isa Downloads.Response ? "HTTP $(resp.status)" : resp.message
+
 # File names in a remote directory; `nothing` for a failure that may be transient.
 function _listing(url)
-    io = IOBuffer()
-    resp = request(url; output=io, throw=false)
-    _ok(resp) && return _index_names(String(take!(io)))
+    resp, html = _get(url)
     _absent(url, resp) && return String[]
-    @warn "Remote directory not listed" url reason = resp isa Downloads.Response ? "HTTP $(resp.status)" : resp.message
-    return nothing
+    _ok(resp) || return _unlisted(url, _reason(resp))
+    names = _index_names(html)
+    # A retired directory may redirect to a landing page, which is not an empty directory.
+    isempty(names) && resp.url != url && return _unlisted(url, "redirected to $(resp.url)")
+    return names
 end
 
 function tryreaddir(path; refresh=false)

@@ -30,6 +30,36 @@ end
     @test isempty(_index_names(""))
 end
 
+@testitem "redirected listings" begin
+    using SpaceDataModel: FilePattern, remotefiles, _listing
+    using Dates, Sockets
+
+    routes = Dict{String,Any}()
+    port, server = listenany(ip"127.0.0.1", 8100)
+    @async while isopen(server)
+        sock = try accept(server) catch; break end
+        @async begin
+            target = split(readline(sock))[2]
+            while !isempty(readline(sock)) end
+            r = get(routes, target, nothing)
+            status, header, body = r isa Pair ? ("301 Moved", "Location: $(r[2])\r\n", "") : isnothing(r) ? ("404 Not Found", "", "") : ("200 OK", "", r)
+            write(sock, "HTTP/1.1 $status\r\n$(header)Content-Length: $(sizeof(body))\r\nConnection: close\r\n\r\n$body")
+            close(sock)
+        end
+    end
+    host = "http://127.0.0.1:$port"
+    dir = mktempdir()
+    f = joinpath(dir, "127.0.0.1%3A$port", "old", "f_20200101_v1.nc")
+    mkpath(dirname(f)); touch(f)
+
+    routes["/old/"] = "Location" => "$host/landing"
+    routes["/landing"] = "<html>moved</html>"
+    @test (@test_logs (:warn, "Remote directory not listed") match_mode=:any remotefiles(FilePattern("$host/old/f_{t:yyyymmdd}_v{version}.nc"), Date(2020, 1, 1), Date(2020, 1, 3); dir)) == ["$host/old/f_20200101_v1.nc"]
+    routes["/landing"] = "<a href=\"x.cdf\">x</a>"
+    @test _listing("$host/old/") == ["x.cdf"]
+    close(server)
+end
+
 @testitem "version matching" begin
     using SpaceDataModel: _numkey, _name_regex
     @test _numkey("1.1.10") > _numkey("1.1.2")
@@ -119,11 +149,14 @@ end
 end
 
 @testitem "retry policy" begin
-    using SpaceDataModel: _retryable
+    using SpaceDataModel: _retryable, _retryable_response
     using Downloads: RequestError, Response
-    err(code, status) = RequestError("u", code, "", Response(nothing, "u", status, "", []))
+    resp(status) = Response(nothing, "u", status, "", [])
+    err(code, status) = RequestError("u", code, "", resp(status))
     @test _retryable(err(0, 429)) && _retryable(err(28, 0))
     @test !_retryable(err(0, 404)) && !_retryable(err(7, 0))
+    @test _retryable_response(resp(429)) && _retryable_response(resp(503))
+    @test !_retryable_response(resp(404)) && !_retryable_response(resp(301))
 end
 
 @testitem "local_path" begin
