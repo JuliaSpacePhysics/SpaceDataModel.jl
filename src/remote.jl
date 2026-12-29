@@ -55,7 +55,7 @@ function localize(fetch::F, path; dir=datadir(), update=false) where {F}
 end
 
 """
-    resolve_url(url; refresh=false, dir=datadir())
+    resolve_url(url; refresh=false, dir=datadir(), list=nothing)
 
 Concrete URL for `url`, where each `*` in the file name is replaced with the highest version field
 published in the directory, or `nothing` if the directory lists no such file.
@@ -65,14 +65,16 @@ A field matches any width and any separator (e.g., `v03`, `v03.06`, `v03_01`, `v
 A name may carry more than one, as MAVEN's `…_v02_r00.cdf` does; fields rank left to right.
 
 `{a,b}` in the file name matches either text; the highest version among them wins, then the first listed in the braces.
+
+`list` overrides directory listing with a callable `dir -> Vector{String}`; `nothing` lists via HTML directory index.
 """
-function resolve_url(url; refresh=false, dir=datadir())
+function resolve_url(url; refresh=false, dir=datadir(), list=nothing)
     wild(s) = occursin('*', s) || occursin(_BRACES, s)
     wild(url) || return url
     parent, name = _split_url(url)
     wild(parent) &&
         throw(ArgumentError("wildcard outside the file name of $(repr(url)); a directory cannot be listed unless it is named"))
-    names = @something(tryreaddir(parent; refresh), _cached_names(parent, dir), return nothing)
+    names = @something(tryreaddir(parent; refresh, list), _cached_names(parent, dir), return nothing)
     best, bestkey = nothing, nothing
     for re in _name_regex.(_expand_braces(name)), n in names
         m = match(re, n)
@@ -101,14 +103,14 @@ remotefiles(p::FilePattern, t0, t1; kw...) = String[u for (_, u) in _resolve_ste
 available(p::FilePattern, t0, t1; kw...) = DateTime[t for (t, u) in _resolve_steps(p, t0, t1; kw...) if !isnothing(u)]
 
 # Each step start with its URL, `nothing` where unpublished.
-function _resolve_steps(p::FilePattern, t0, t1; refresh=false, ntasks=8, version="*", dir=datadir(), kw...)
+function _resolve_steps(p::FilePattern, t0, t1; refresh=false, ntasks=8, version="*", dir=datadir(), list=nothing, kw...)
     q = p(; version, kw...)
     steps = _stepstarts(p, t0, t1)
     urls = map(q, steps)
     refresh && lock(_LISTINGS_LOCK) do
-        foreach(u -> delete!(_LISTINGS, first(_split_url(u))), urls)
+        foreach(u -> delete!(_LISTINGS, _listing_key(_dir_url(first(_split_url(u))), list)), urls)
     end
-    return zip(steps, asyncmap(u -> resolve_url(u; dir), urls; ntasks))
+    return zip(steps, asyncmap(u -> resolve_url(u; dir, list), urls; ntasks))
 end
 
 _split_url(url) = (name = basename(url); (url[1:(end - ncodeunits(name))], name))
@@ -132,7 +134,7 @@ end
         `available(ds, t0, t1)` lists the steps this archive does publish."""))
 end
 
-const _LISTINGS = Dict{String,Task}()
+const _LISTINGS = Dict{Any,Task}()
 const _LISTINGS_LOCK = ReentrantLock()
 
 # libcurl reports success as status 0 for schemes carrying no numeric status, such as file://.
@@ -143,12 +145,12 @@ _ok(resp) = resp isa Downloads.Response && (iszero(resp.status) || 200 <= resp.s
 _absent(url, resp) = resp isa Downloads.Response ? resp.status in (404, 410) :
     resp.code == 37 && !ispath(chopprefix(url, "file://"))
 
-function _get(url)
+function _http_get(url; timeout=30)
     delays = ExponentialBackOff(n=2, first_delay=2)
     state = iterate(delays)
     while true
         io = IOBuffer()
-        resp = request(url; output=io, throw=false)
+        resp = request(url; output=io, throw=false, timeout)
         if !_retryable_response(resp) || isnothing(state)
             return resp, String(take!(io))
         end
@@ -169,7 +171,7 @@ _reason(resp) = resp isa Downloads.Response ? "HTTP $(resp.status)" : resp.messa
 
 # File names in a remote directory; `nothing` for a failure that may be transient.
 function _listing(url)
-    resp, html = _get(url)
+    resp, html = _http_get(url)
     _absent(url, resp) && return String[]
     _ok(resp) || return _unlisted(url, _reason(resp))
     names = _index_names(html)
@@ -178,16 +180,30 @@ function _listing(url)
     return names
 end
 
-function tryreaddir(path; refresh=false)
-    url = endswith(path, '/') ? path : path * "/"
+_dir_url(path) = endswith(path, '/') ? String(path) : string(path, '/')
+_default_list(dir::AbstractString) = _listing(dir)
+_listing_key(dir, ::Nothing) = dir
+_listing_key(dir, list) = (dir, list)
+_evict_listing!(key, task) = lock(_LISTINGS_LOCK) do
+    get(_LISTINGS, key, nothing) === task && delete!(_LISTINGS, key)
+end
+
+function tryreaddir(path; refresh=false, list=nothing)
+    dir = _dir_url(path)
+    key = _listing_key(dir, list)
+    lister = isnothing(list) ? _default_list : list
     task = lock(_LISTINGS_LOCK) do
-        refresh || !haskey(_LISTINGS, url) ? (_LISTINGS[url] = Threads.@spawn _listing(url)) : _LISTINGS[url]
+        refresh || !haskey(_LISTINGS, key) ?
+            (_LISTINGS[key] = Threads.@spawn lister(dir)) : _LISTINGS[key]
     end
-    names = fetch(task)::Union{Nothing,Vector{String}}
+    names = try
+        fetch(task)::Union{Nothing,Vector{String}}
+    catch
+        _evict_listing!(key, task)
+        rethrow()
+    end
     # Not memoized, so the next call retries rather than reading the directory as a gap for the session.
-    isnothing(names) && lock(_LISTINGS_LOCK) do
-        get(_LISTINGS, url, nothing) === task && delete!(_LISTINGS, url)
-    end
+    isnothing(names) && _evict_listing!(key, task)
     return names
 end
 

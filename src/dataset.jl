@@ -28,20 +28,29 @@ available(ds::Dataset, args...; kwargs...) = available(ds.source, args...; kwarg
 remotefiles(ds::Dataset, args...; kwargs...) = remotefiles(ds.source, args...; kwargs...)
 
 """
-    Archive(pattern, reader=(paths, t0, t1; kw...) -> paths)
+    Archive(pattern, reader=(paths, t0, t1; kw...) -> paths; list=nothing)
 
 A source mirroring a URL-per-step archive: [`remotefiles`](@ref) enumerates,
 [`localize`](@ref) caches, `reader` opens and returns data over `[t0, t1)`.
 
+`list` overrides directory listing when resolving wildcards (see [`resolve_url`](@ref)).
+
 [`getdata`](@ref) takes `version`, `refresh`, `dir`, `update` and `ntasks` for those two steps and
 passes other keywords to `reader`. It throws if the range has no published file.
 """
-struct Archive{P,R} <: DataSource
+struct Archive{P,R,L} <: DataSource
     pattern::P
     reader::R
+    list::L
 end
 
-Archive(pattern) = Archive(pattern, (paths, t0, t1) -> paths)
+_default_reader(paths, t0, t1) = paths
+_check_list(::Any, ::Any) = nothing
+
+function Archive(pattern, reader=_default_reader; list=nothing)
+    _check_list(pattern, list)
+    return Archive(pattern, reader, list)
+end
 
 function _getdata(a::Archive, t0, t1; version="*", refresh=false, dir=datadir(), update=false, ntasks=4, kw...)
     urls = remotefiles(a, t0, t1; refresh, version, dir)
@@ -58,11 +67,11 @@ for T in (:DatePart, :FilePattern, :Dataset, :Archive)
     @eval Base.hash(x::$T, h::UInt) = hashfields(x, h)
 end
 
-available(a::Archive, args...; kw...) = available(a.pattern, args...; kw...)
-remotefiles(a::Archive, args...; kw...) = remotefiles(a.pattern, args...; kw...)
+available(a::Archive, args...; list=a.list, kw...) = available(a.pattern, args...; list, kw...)
+remotefiles(a::Archive, args...; list=a.list, kw...) = remotefiles(a.pattern, args...; list, kw...)
 
 # Selection pins a dataset by rebuilding its source with the pinned values (`pin`).
 _bind(src, fills) = src
-_bind(a::Archive, fills) = Archive(_bind(a.pattern, fills), a.reader)
+_bind(a::Archive, fills) = Archive(_bind(a.pattern, fills), a.reader, a.list)
 
 Base.show(io::IO, ds::Dataset) = print(io, name(ds), " ", selectors(ds))

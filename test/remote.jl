@@ -1,5 +1,5 @@
 @testitem "remote listing" begin
-    using SpaceDataModel: _listing
+    using SpaceDataModel: _listing, tryreaddir, resolve_url, _LISTINGS
     f = tempname()
     write(f, "<a href=\"x.cdf\">x</a>")
     @test _listing("file://" * f) == ["x.cdf"]
@@ -7,13 +7,20 @@
     chmod(f, 0o000)
     @test isnothing(@test_logs (:warn, "Remote directory not listed") _listing("file://" * f))
     chmod(f, 0o600)
-end
 
-@testitem "failed listing is retried" begin
-    using SpaceDataModel: tryreaddir, _LISTINGS
+    # Failed listings are evicted rather than cached for the session.
     url = "http://127.0.0.1:1/"
     @test isnothing(@test_logs (:warn, "Remote directory not listed") match_mode=:any tryreaddir(url))
     @test !haskey(_LISTINGS, url)
+
+    # Custom listers do not collide in the cache, and throwing listers are evicted rather than poisoned.
+    u = "https://custom.invalid/d/f_20200101_v*.nc"
+    @test resolve_url(u; list=_ -> ["f_20200101_v1.nc"]) == "https://custom.invalid/d/f_20200101_v1.nc"
+    @test resolve_url(u; list=_ -> ["f_20200101_v2.nc"]) == "https://custom.invalid/d/f_20200101_v2.nc"
+    calls = Ref(0)
+    flaky = _ -> (calls[] += 1) == 1 ? error("boom") : ["f_20200101_v3.nc"]
+    @test_throws TaskFailedException resolve_url(u; list=flaky)
+    @test resolve_url(u; list=flaky) == "https://custom.invalid/d/f_20200101_v3.nc"
 end
 
 @testitem "index parsing" begin
