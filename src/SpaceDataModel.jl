@@ -4,7 +4,7 @@ import TimeseriesUtilities: axiskeys, dimnum, rebuild, rekey, tdimnum, times, un
 import Base: ∘
 using Base: @propagate_inbounds
 
-export Registry, Dataset, Archive, Product, Transformed
+export Registry, Dataset, Archive, Product, Transformed, NoDataError
 export AbstractDataVariable
 export getdata, trygetdata, available, remotefiles
 export getmeta, setmeta!, setmeta, units
@@ -22,12 +22,19 @@ function getdata end
 getdata(f::Function, args...; kwargs...) = f(args...; kwargs...)
 
 """
-    trygetdata(x, t0, t1; kwargs...)
+    trygetdata(args...; kwargs...)
 
-Like [`getdata`](@ref), but return `nothing` when the source 
-finds no data for `[t0, t1)`. Other errors propagate.
+Like [`getdata`](@ref), but return `nothing` when [`NoDataError`](@ref) is thrown.
+Other errors propagate.
 """
-function trygetdata end
+function trygetdata(x, args...; kwargs...)
+    try
+        getdata(x, args...; kwargs...)
+    catch e
+        _isnodata(e) || rethrow()
+        return nothing
+    end
+end
 
 """
     available(x, t0, t1; kwargs...)

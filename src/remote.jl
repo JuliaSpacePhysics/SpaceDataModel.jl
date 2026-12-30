@@ -129,7 +129,7 @@ end
 
 @noinline function _no_files(p::FilePattern, t0, t1; version="*")
     n = length(_stepstarts(p, t0, t1))
-    throw(ArgumentError("""
+    throw(NoDataError("""
         no files published over $t0 .. $t1 ($n steps of $(p.cadence)) for
           $(_pattern(p(; version)))
         `available(ds, t0, t1)` lists the steps this archive does publish."""))

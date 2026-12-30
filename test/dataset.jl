@@ -55,19 +55,22 @@ end
     ds = Dataset("d", Archive(pattern, reader))
 
     span = ("2020-10-01", "2020-10-03")
-    for fetchdata in (getdata, trygetdata)
-        @test fetchdata(ds, span...; dir=dst, scale=10) ==
-              Dict("b" => 20, "trange" => (DateTime(2020, 10, 1), DateTime(2020, 10, 3)))
-    end
+    @test getdata(ds, span...; dir=dst, scale=10) ==
+          Dict("b" => 20, "trange" => (DateTime(2020, 10, 1), DateTime(2020, 10, 3)))
 
     gap = ("2021-01-01", "2021-01-03")
-    @test_throws ArgumentError getdata(ds, gap...; dir=dst)
+    @test_throws NoDataError getdata(ds, gap...; dir=dst)
     @test isnothing(trygetdata(ds, gap...; dir=dst))
     @test available(ds, gap...) == DateTime[]
-
     @test_throws ArgumentError trygetdata(ds, reverse(span)...; dir=dst)
     bad = Archive(pattern, (paths, t0, t1) -> throw(ArgumentError("invalid file")))
     @test_throws "invalid file" trygetdata(bad, span...; dir=dst)
+    @test isnothing(trygetdata(() -> @sync @async throw(NoDataError("gap"))))
+    @test isnothing(trygetdata(() -> asyncmap(_ -> throw(NoDataError("gap")), 1:1)))
+    @test_throws CompositeException trygetdata(() -> @sync begin
+        @async throw(NoDataError("gap"))
+        @async throw(ArgumentError("boom"))
+    end)
 
     # The default reader hands back paths.
     files = Dataset("f", Archive(pattern))
@@ -88,6 +91,8 @@ end
     @test available(t, "2020-10-01T12:00", "2020-10-04") == [DateTime(2020, 10, 1), DateTime(2020, 10, 2)]
     @test remotefiles(t, span...) == dir .* names
     @test getdata(t, span...; dir=dst, scale=10) == 41
+    @test trygetdata(t, span; dir=dst, scale=10) == 41
+    @test isnothing(trygetdata(t, gap; dir=dst))
     @test sprint(show, abs ∘ b) == "Transformed(abs, b)"
 
     # A product carries its own metadata over any getdata-able source, e.g. plot labels

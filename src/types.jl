@@ -6,6 +6,22 @@ Supertype for anything [`getdata`](@ref) materializes over a time range; contrac
 abstract type DataSource end
 
 """
+    NoDataError(msg)
+
+Thrown when a source has no data over the requested range and cannot materialize an empty result.
+"""
+struct NoDataError <: Exception
+    msg::String
+end
+Base.showerror(io::IO, e::NoDataError) = print(io, "NoDataError: ", e.msg)
+
+_isnodata(::NoDataError) = true
+_isnodata(e::CapturedException) = _isnodata(e.ex)
+_isnodata(e::TaskFailedException) = _isnodata(e.task.exception)
+_isnodata(e::CompositeException) = !isempty(e.exceptions) && all(_isnodata, e.exceptions)
+_isnodata(_) = false
+
+"""
     AbstractDataset <: DataSource
 
 A `DataSource` whose data is indexable by variable name `ds[var]`.

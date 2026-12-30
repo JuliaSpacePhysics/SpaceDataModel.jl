@@ -1,0 +1,1 @@
+- `Archive` throws `NoDataError` instead of `ArgumentError` when no files resolve; `trygetdata` wraps `getdata` to return `nothing` on `NoDataError`
