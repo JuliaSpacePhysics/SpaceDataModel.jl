@@ -3,8 +3,8 @@
     ValidityChecks(x; fillval, validmin, validmax, dims = nothing)
 
 Fill value and valid range `[validmin, validmax]` of data with `Real` element type `T`. Each is a value, a vector of one value per component, or
-`nothing` to disable it. For `x`, `T = eltype(x)` and each defaults to its schema value (`get_schema(x)`); a schema vector whose length
-is not the number of components along `dims` (by default `depend_1`) acts as one value if its values are equal, and is dropped otherwise.
+`nothing` to disable it. For `x`, `T = eltype(x)` and each defaults to its schema value (`get_schema(x)`); a uniform schema vector acts
+as one value. Other vectors must match the component count along `dims` (by default `depend_1`) or are ignored.
 """
 struct ValidityChecks{C}
     fillval::Vector{C}
@@ -38,7 +38,11 @@ function _ncomponents(x, dims)
 end
 
 # Some CDAWeb masters give a length matching no dimension
-_fit(v, n) = v isa AbstractVector && length(v) > 1 && length(v) != n ? (allequal(v) ? first(v) : nothing) : v
+function _fit(v, n)
+    v isa AbstractVector && length(v) > 1 || return v
+    allequal(v) && return first(v)
+    return length(v) == n ? v : nothing
+end
 
 _fields(c::ValidityChecks) = (c.fillval, c.validmin, c.validmax)
 function _ncomponents(c::ValidityChecks)
