@@ -17,9 +17,7 @@
     @test isnan(mask_invalid(Float32[-1.0f31], ValidityChecks(Float32, -1.0e31, nothing, nothing))[1])
 
     R = reshape(Float64.(1:24), 2, 3, 4)
-    record = ValidityChecks(Float64, nothing, nothing, 1:6)
-    @test isnan.(mask_invalid(R, record, 1:2)) == cat(falses(2, 3), trues(2, 3, 3); dims = 3)
-    @test_throws DimensionMismatch mask_invalid(R, record)
+    @test_throws DimensionMismatch mask_invalid(R, ValidityChecks(Float64, nothing, nothing, 1:6))
     @test isnan.(mask_invalid(R, ValidityChecks(Float64, nothing, nothing, [1, 100])))[:, :, 1] == Bool[0 1 1; 0 0 0]
     P = rand(Float32, 3, 100)
     P[2, 7] = 0.35  # a fill within the bounds of some components only

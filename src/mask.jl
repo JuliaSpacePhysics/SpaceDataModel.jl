@@ -20,13 +20,13 @@ function ValidityChecks(::Type{T}, fillval, validmin, validmax) where {T <: Real
     return ValidityChecks{C}(_vec(C, fillval, C(NaN)), _vec(C, validmin, typemin(C)), _vec(C, validmax, typemax(C)))
 end
 
-function ValidityChecks(x; dims = nothing, fillval = _schema_check(x, :fillval, dims), validmin = _schema_check(x, :validmin, dims), validmax = _schema_check(x, :validmax, dims))
+function ValidityChecks(x; dims::Union{Nothing, Integer} = nothing, fillval = _schema_check(x, :fillval, dims), validmin = _schema_check(x, :validmin, dims), validmax = _schema_check(x, :validmax, dims))
     return ValidityChecks(eltype(x), fillval, validmin, validmax)
 end
 
 _schema_check(x, key, dims) = _fit(get_schema(x)(x, key), _ncomponents(x, dims))
 
-_ncomponents(x, dims) = prod(i -> size(x, i), dims)
+_ncomponents(x, d::Integer) = size(x, d)
 function _ncomponents(x, ::Nothing)
     d = depend_1_dimnum(x)
     return isnothing(d) ? 1 : size(x, d)
@@ -44,8 +44,8 @@ Base.getindex(c::ValidityChecks, i) = ValidityChecks(map(v -> length(v) == 1 ? v
     mask_invalid(A, checks::ValidityChecks, dims = nothing)
 
 Copy of `A` with elements equal to `fillval` or outside `[validmin, validmax]` replaced by `NaN`; see
-[`ValidityChecks`](@ref) for their defaults and forms. Checks with several components apply along dimensions `dims`,
-an integer or a range; by default `depend_1`, the first non-time dimension.
+[`ValidityChecks`](@ref) for their defaults and forms. For per-component checks, `dims` is a single axis number.
+It defaults to `depend_1`, the first non-time dimension.
 
 Mask before arithmetic or unit conversion: metadata describes stored values.
 
@@ -70,7 +70,7 @@ mask_invalid!(B::AbstractArray, A::AbstractArray; dims = nothing, kw...) = mask_
 
 function mask_invalid!(B::AbstractArray, A::AbstractArray, c::ValidityChecks, dims = nothing)
     size(B) == size(A) || throw(DimensionMismatch("source and destination sizes differ"))
-    _mask_invalid!(_storage(B), _storage(A), c, _component_dims(A, _ncomponents(c), dims))
+    _mask_invalid!(_storage(B), _storage(A), c, _component_dim(A, _ncomponents(c), dims))
     return B
 end
 
@@ -91,34 +91,28 @@ _check(::Type{C}, x, _) where {C} = C(x)
 _check(::Type{C}, x::AbstractString, default) where {C} = something(tryparse(C, x), default)
 _check(::Type{C}, ::Dates.AbstractTime, default) where {C} = default
 
-_component_dims(A, n, d::Integer) = d:d
-_component_dims(A, n, d::AbstractUnitRange) = d
-# No CDAWeb master bounds a whole multidimensional record.
-function _component_dims(A, n, ::Nothing)
-    n == 1 && return 1:1
+_component_dim(A, n, d::Integer) = Int(d)
+function _component_dim(A, n, ::Nothing)
+    n == 1 && return 1
     d = depend_1_dimnum(A)
-    !isnothing(d) && size(A, d) == n && return d:d
+    !isnothing(d) && size(A, d) == n && return d
     throw(DimensionMismatch("$n components do not match `depend_1` of an array of size $(size(A))"))
 end
 
-# Masks the parents, in memory order. Components spanning several dimensions are flattened in `A`'s order,
-# which the permutation would change: those take the generic kernels, behind a barrier so they compile only when used.
-function _mask_invalid!(B::PermutedDimsArray{<:Any, N, perm}, A::PermutedDimsArray{<:Any, N, perm}, c, dims::AbstractUnitRange) where {N, perm}
-    length(dims) == 1 || _ncomponents(c) == 1 || (_mask_reshaped!(B, Base.inferencebarrier(A), c, dims); return B)
-    d = perm[first(dims)]
-    _mask_reshaped!(parent(B), parent(A), c, d:d)
+# Mask the parents in memory order.
+function _mask_invalid!(B::PermutedDimsArray{<:Any, N, perm}, A::PermutedDimsArray{<:Any, N, perm}, c, d) where {N, perm}
+    _mask_invalid!(parent(B), parent(A), c, perm[d])
     return B
 end
-_mask_invalid!(B, A, c, dims::AbstractUnitRange) = _mask_reshaped!(B, A, c, dims)
 
 # Reshaped so the kernels compile once whatever `ndims(A)`: (before, components, after), or a vector for tiling.
-function _mask_reshaped!(B, A, c, dims::AbstractUnitRange)
+function _mask_invalid!(B, A, c, d)
     # On storage, where `dataids` see the memory and `copy` keeps the type.
-    B !== A && Base.mightalias(B, A) && return _mask_reshaped!(B, copy(A), c, dims)
+    B !== A && Base.mightalias(B, A) && return _mask_invalid!(B, copy(A), c, d)
     n = _ncomponents(c)
     sz(r) = (p = 1; for i in r; p *= size(A, i); end; p)
-    shape = n == 1 ? (length(A), 1, 1) : (sz(1:(first(dims) - 1)), sz(dims), sz((last(dims) + 1):ndims(A)))
-    n in (1, shape[2]) || throw(DimensionMismatch("$n components along dimensions $dims of an array of size $(size(A))"))
+    shape = n == 1 ? (length(A), 1, 1) : (sz(1:(d - 1)), size(A, d), sz((d + 1):ndims(A)))
+    n in (1, shape[2]) || throw(DimensionMismatch("$n components along dimension $d of an array of size $(size(A))"))
     f, lo, hi = _fill(c), c.validmin, c.validmax
     if shape[1] == 1 && n > 1
         _mask_tiled!(vec(B), vec(A), n, f, lo, hi)
@@ -139,7 +133,7 @@ _isfill(y, ::Nothing) = false
 
 # A fill outside `[l, h]`, as most CDAWeb fills are, fails the range check anyway: the kernels get `nothing`
 # and skip its comparison. Compiled loop variants, as a runtime flag in the loop breaks vectorization.
-# Not in `_mask_reshaped!`, which is inferred per array type.
+# Not in `_mask_invalid!`, which is inferred per array type.
 _fill(c::ValidityChecks) = any(((f, l, h) -> l <= f <= h).(_fields(c)...)) ? c.fillval : nothing
 
 _component(v, c) = length(v) == 1 ? v[1] : v[c]
