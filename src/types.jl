@@ -46,12 +46,3 @@ end
     hint = isempty(near) ? "$(length(ids)) ids, e.g. $(join(first(ids, 5), ", "))" : "did you mean $(join(first(near, 10), ", "))?"
     throw(ArgumentError("$label: no id $(repr(id)); $hint"))
 end
-
-abstract type AbstractEvent end
-
-@kwdef struct Event{A,T,M} <: AbstractEvent
-    data::A
-    start::T
-    stop::T
-    metadata::M = NoMetadata()
-end

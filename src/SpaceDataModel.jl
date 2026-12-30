@@ -4,8 +4,7 @@ import TimeseriesUtilities: axiskeys, dimnum, rebuild, rekey, tdimnum, times, un
 import Base: ∘
 using Base: @propagate_inbounds
 
-export Registry, Dataset, Archive, Product, Transformed, Event
-export AbstractEvent
+export Registry, Dataset, Archive, Product, Transformed
 export AbstractDataVariable
 export getdata, available, remotefiles
 export getmeta, setmeta!, setmeta, units
