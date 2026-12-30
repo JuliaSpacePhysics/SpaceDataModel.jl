@@ -10,6 +10,12 @@ struct ValidityChecks{C}
     fillval::Vector{C}
     validmin::Vector{C}
     validmax::Vector{C}
+    function ValidityChecks{C}(fillval, validmin, validmax) where {C}
+        c = new{C}(fillval, validmin, validmax)
+        n = _ncomponents(c)
+        all(v -> length(v) in (1, n), _fields(c)) || throw(DimensionMismatch("incompatible component counts"))
+        return c
+    end
 end
 
 # Checks compare in the data's float type `C`: rounding a fill value to it matches a Float64 FILLVAL
@@ -26,9 +32,8 @@ end
 
 _schema_check(x, key, dims) = _fit(get_schema(x)(x, key), _ncomponents(x, dims))
 
-_ncomponents(x, d::Integer) = size(x, d)
-function _ncomponents(x, ::Nothing)
-    d = depend_1_dimnum(x)
+function _ncomponents(x, dims)
+    d = isnothing(dims) ? depend_1_dimnum(x) : dims
     return isnothing(d) ? 1 : size(x, d)
 end
 
@@ -36,8 +41,12 @@ end
 _fit(v, n) = v isa AbstractVector && length(v) > 1 && length(v) != n ? (allequal(v) ? first(v) : nothing) : v
 
 _fields(c::ValidityChecks) = (c.fillval, c.validmin, c.validmax)
-_ncomponents(c::ValidityChecks) = max(length(c.fillval), length(c.validmin), length(c.validmax))
-Base.getindex(c::ValidityChecks, i) = ValidityChecks(map(v -> length(v) == 1 ? v : v[i isa Integer ? (i:i) : i], _fields(c))...)
+function _ncomponents(c::ValidityChecks)
+    vs = _fields(c)
+    i = findfirst(v -> length(v) != 1, vs)
+    return isnothing(i) ? 1 : length(vs[i])
+end
+Base.getindex(c::ValidityChecks{C}, i) where {C} = ValidityChecks{C}(map(v -> length(v) == 1 ? v : v[i isa Integer ? (i:i) : i], _fields(c))...)
 
 """
     mask_invalid(A; fillval, validmin, validmax, dims = nothing)
@@ -96,7 +105,7 @@ function _component_dim(A, n, ::Nothing)
     n == 1 && return 1
     d = depend_1_dimnum(A)
     !isnothing(d) && size(A, d) == n && return d
-    throw(DimensionMismatch("$n components do not match `depend_1` of an array of size $(size(A))"))
+    throw(DimensionMismatch(lazy"$n components do not match `depend_1` of an array of size $(size(A))"))
 end
 
 # Mask the parents in memory order.
@@ -112,8 +121,8 @@ function _mask_invalid!(B, A, c, d)
     n = _ncomponents(c)
     sz(r) = (p = 1; for i in r; p *= size(A, i); end; p)
     shape = n == 1 ? (length(A), 1, 1) : (sz(1:(d - 1)), size(A, d), sz((d + 1):ndims(A)))
-    n in (1, shape[2]) || throw(DimensionMismatch("$n components along dimension $d of an array of size $(size(A))"))
-    f, lo, hi = _fill(c), c.validmin, c.validmax
+    n in (1, shape[2]) || throw(DimensionMismatch(lazy"$n components along dimension $d of an array of size $(size(A))"))
+    f, lo, hi = _fill_to_compare(c, n), c.validmin, c.validmax
     if shape[1] == 1 && n > 1
         _mask_tiled!(vec(B), vec(A), n, f, lo, hi)
     else
@@ -133,10 +142,15 @@ end
 _isfill(y, f) = y == f
 _isfill(y, ::Nothing) = false
 
-# A fill outside `[l, h]`, as most CDAWeb fills are, fails the range check anyway: the kernels get `nothing`
-# and skip its comparison. Compiled loop variants, as a runtime flag in the loop breaks vectorization.
-# Not in `_mask_invalid!`, which is inferred per array type.
-_fill(c::ValidityChecks) = any(((f, l, h) -> !isnan(f) && !_outside(f, l, h)).(_fields(c)...)) ? c.fillval : nothing
+# `nothing` if the range check already masks the fill, as for most CDAWeb data: the kernels then compile without
+# the fill comparison. A runtime flag in the loop would break vectorization.
+function _fill_to_compare(c::ValidityChecks, n)
+    for i in 1:n
+        f, l, h = map(v -> _component(v, i), _fields(c))
+        isnan(f) || _outside(f, l, h) || return c.fillval
+    end
+    return nothing
+end
 
 _component(v, c) = length(v) == 1 ? v[1] : v[c]
 _component(::Nothing, c) = nothing
@@ -151,7 +165,13 @@ function _mask_kernel!(B::AbstractArray{F, 3}, A::AbstractArray{<:Any, 3}, fill,
     return B
 end
 
-_tile(v, L) = repeat(v, L ÷ length(v))
+function _tile(v, L)
+    out = similar(v, L)
+    for i in 1:length(v):L
+        copyto!(out, i, v, 1, length(v))
+    end
+    return out
+end
 _tile(::Nothing, L) = nothing
 
 # Components along the first dimension (ISTP layout) would make the kernel's inner loop one element

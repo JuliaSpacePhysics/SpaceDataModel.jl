@@ -19,6 +19,8 @@
 
     R = reshape(Float64.(1:24), 2, 3, 4)
     @test_throws DimensionMismatch mask_invalid(R, ValidityChecks(Float64, nothing, nothing, 1:6))
+    @test_throws DimensionMismatch mask_invalid(A; fillval = [0, 1, 2], validmax = [1, 2])
+    @test size(mask_invalid(zeros(Float32, 0, 4), ValidityChecks(Float32, -1, [0, 1], [2, 3])[1:0], 1)) == (0, 4)
     @test isnan.(mask_invalid(R, ValidityChecks(Float64, nothing, nothing, [1, 100])))[:, :, 1] == Bool[0 1 1; 0 0 0]
     P = rand(Float32, 3, 100)
     P[2, 7] = 0.35  # a fill within the bounds of some components only
