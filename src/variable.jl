@@ -74,21 +74,15 @@ function Base.show(io::IO, m::MIME"text/plain", var::T) where {T <: AbstractData
     return
 end
 
-# A coordinate `axes => data`: axis `j` of `data` runs along axis `axes[j]` of the variable.
+# A coordinate `axes => data`: axis `j` of `data` runs along axis `axes[j]` of the variable; `axes` increase.
 const Coord = Pair{Tuple{Vararg{Int}}, AbstractArray}
 
-# From user input: an `Integer` is one axis; other axis orders permute `data` lazily.
 _coord((axs, data)::Pair) = _coord(axs isa Integer ? (Int(axs),) : axs, data)
-function _coord(axs::NTuple{K, Int}, data::AbstractArray) where {K}
-    ndims(data) == K || throw(DimensionMismatch("$(ndims(data))-dimensional coordinate along axes $axs"))
-    allunique(axs) || throw(ArgumentError("coordinate axes $axs repeat"))
-    issorted(axs) && return Coord(axs, data)
-    p = sortperm(collect(axs))
-    return Coord(ntuple(j -> axs[p[j]], Val(K)), _permuted(data, p))
+function _coord(axs::Tuple{Vararg{Int}}, data::AbstractArray)
+    ndims(data) == length(axs) || throw(DimensionMismatch("$(ndims(data))-dimensional coordinate along axes $axs"))
+    issorted(axs; lt = <=) || throw(ArgumentError("coordinate axes $axs are not increasing; permute the coordinate to the variable's axis order"))
+    return Coord(axs, data)
 end
-# A coordinate variable keeps its name, metadata and own coordinates.
-_permuted(data, p) = PermutedDimsArray(data, p)
-_permuted(data::AbstractDataVariable, p) = rebuild(data, PermutedDimsArray(parent(data), p), Tuple(map(Val, p)))
 
 """
     DataVariable(data; time = nothing, dims = (), coords = (), metadata = Dict(), name = metadata["name"])
@@ -96,7 +90,7 @@ _permuted(data::AbstractDataVariable, p) = rebuild(data, PermutedDimsArray(paren
 
 In-memory variable: `data` with times `time` (`d => t` along axis `d`, or `t` for a vector), coordinates `dims`
 of its other axes (`i => c`), further coordinates `coords`
-(`axes => c`, e.g. `2 => labels` or `(1, 3) => bins`) that indexing slices along with the data.
+(`axes => c` with increasing axes, e.g. `2 => labels` or `(1, 3) => bins`) that indexing slices along with the data.
 
 A coordinate in `dims` is a vector along its axis or, when time-varying (e.g. energy bins),
 a matrix along its axis and the time axis in the variable's order (as CDF `DEPEND_i`).

@@ -54,7 +54,6 @@ end
     tv = DataVariable(A; time = 1 => ts, dims = (2 => E,))
     @test dims(tselect(tv, ts[2]), 1) == E[2, :]
     @test dims(tclip(DataVariable(permutedims(A); time = 2 => ts, dims = (1 => permutedims(E),)), ts[2], ts[3]), 1) == permutedims(E[2:3, :])
-    @test dims(rebuild(tv, permutedims(A), (Val(2), Val(1))), 1) == permutedims(E)  # in the new axis order
     r = rebuild(tv, A[2:3, :], 1, ts[2:3])
     @test times(r) == ts[2:3] && isnothing(dims(r, 2))
     @test_throws DimensionMismatch DataVariable(A; time = 1 => ts[1:2])
@@ -128,9 +127,10 @@ end
     @test isnothing(dims(tmean(v), 1)) && last(only(coords(tmean(v)))) == ["lo", "hi"]
     @test isequal(dims(tmean(DataVariable(rand(2, 3); time = 2 => ts, dims = (1 => [10.0 10.0 10.0; NaN NaN NaN],))), 1), [10.0, NaN])
     @test size(tmean(DataVariable(zeros(2, 0); time = 2 => DateTime[], dims = (1 => zeros(2, 0),)))) == (2,)
-    B = rand(2, 4, 3)
-    p = rebuild(DataVariable(rand(2, 4, 3); time = 3 => ts, coords = ((1, 2, 3) => B,)), rand(3, 2, 4), (Val(3), Val(1), Val(2)))
-    @test only(coords(p)) == ((1, 2, 3) => permutedims(B, (3, 1, 2)))
+    # as a spectrum of (channel, telescope, time)
+    B = rand(2, 4)
+    p = rebuild(DataVariable(rand(2, 4, 3); time = 3 => ts, coords = ((1, 2) => B,)), rand(5, 3, 2, 4), (:frequency => 1:5, Val(3), Val(1), Val(2)))
+    @test only(coords(p)) == ((3, 4) => B)
     # relabelling keeps them
     r = rekey(v, 1, ["a", "b"])
     @test dims(r, 1) == ["a", "b"] && last(only(coords(r))) == ["lo", "hi"]
@@ -138,15 +138,14 @@ end
     # explicit keys equal to the axis are a coordinate, sliced with the data
     @test dims(DataVariable(rand(3); dims = (1 => 1:3,))[2:3], 1) == 2:3
     @test dims(DataVariable(rand(3, 2); time = 2 => ts[1:2], dims = (1 => 1.0:3.0,))[2:3, :], 1) == 2.0:3.0
-    P = DataVariable(rand(3, 2); name = "P")
-    c = only(coords(DataVariable(rand(2, 3); coords = ((2, 1) => P,))))
-    @test c == ((1, 2) => permutedims(P)) && name(last(c)) == "P"
+    P = DataVariable(rand(2, 3); name = "P")
+    @test_throws ArgumentError DataVariable(rand(3, 2); coords = ((2, 1) => P,))
     # by name
-    w = DataVariable(rand(2, 3); dims = (1 => DataVariable(1:2; name = "x"),), coords = (lab, (2, 1) => P))
-    @test coords(w, "P") == coords(w, :P) == permutedims(P) && coords(w[2, :], "P") == P[:, 2] && dims(w, :x) == 1:2
+    w = DataVariable(rand(2, 3); dims = (1 => DataVariable(1:2; name = "x"),), coords = (lab, (1, 2) => P))
+    @test coords(w, "P") == coords(w, :P) == P && coords(w[2, :], "P") == P[2, :] && dims(w, :x) == 1:2
     @test_throws KeyError coords(w, "Q")
     @test_throws KeyError coords(w, "")
-    @test_throws ArgumentError coords(DataVariable(rand(3); coords = (1 => P[:, 1], 1 => P[:, 2])), "P")
+    @test_throws ArgumentError coords(DataVariable(rand(3); coords = (1 => P[1, :], 1 => P[2, :])), "P")
     @test_throws DimensionMismatch DataVariable(rand(2, 3); time = 2 => ts, coords = (1 => ["a"],))
 end
 
