@@ -68,7 +68,8 @@ function _movecoord(caxs, data, newpos)
     return isempty(axs) ? nothing : _coord(Tuple(axs), data)
 end
 # `isequal`, so fill values (NaN) along it count as constant.
-_isconstant(A, j) = (s = selectdim(A, j, 1); all(k -> isequal(selectdim(A, j, k), s), 2:size(A, j)))
+_isconstant(A::AbstractDataVariable, j) = _isconstant(unwrap(A), j)
+_isconstant(A, j) = all(I -> isequal(A[I], A[Base.setindex(I, 1, j)]), CartesianIndices(A))
 
 # A derived variable owns its metadata, so `r["units"] = ...` leaves `v` alone.
 _derivedmeta(v) = _ownmeta(getmeta(v))
