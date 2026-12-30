@@ -25,7 +25,7 @@ getdata(ds, "2021-08-08", "2021-08-09")    # enumerate remote files, cache, open
 
 ## Data Sources
 
-`getdata(x, t0, t1)` is the one fetch verb; `x` is a `SpaceDataModel.DataSource` or a function with `(t0, t1) -> data`.
+`getdata(x, t0, t1)` fetches data from `x`, a `SpaceDataModel.DataSource` or a function with `(t0, t1) -> data`.
 `AbstractDataset <: DataSource` adds indexable variables: `ds[var] isa DataSource`.
 
 A package adds a dataset type, or a `DataSource` for a standalone variable:
@@ -42,6 +42,7 @@ SpaceDataModel.getmeta(ds::MyDataset) = ...  # dataset attributes
 
 Contract: data covers `[t0, t1)` (half-open); `getdata(ds, t0, t1)[v]` equals `getdata(ds[v], t0, t1)`.
 A range without data should return an empty variable (`Archive` throws instead: it has no file to build one from).
+For archives with expected gaps, see `?trygetdata`.
 Check a dataset against the contract in its tests with `using Test; SpaceDataModel.Testing.test_dataset(ds, var, t0, t1; empty)`.
 
 `Dataset` is the `AbstractDataset` for file archives: a name templated over selector domains, and a source such as `Archive`, see Quick Start.

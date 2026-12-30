@@ -23,6 +23,7 @@ Base.getindex(ds::AbstractDataset, var::Union{AbstractString,Symbol}) = Product(
 selectors(ds) = ds.selectors
 
 _getdata(ds::Dataset, t0, t1; kwargs...) = getdata(ds.source, t0, t1; kwargs...)
+trygetdata(ds::Dataset, args...; kwargs...) = trygetdata(ds.source, args...; kwargs...)
 
 available(ds::Dataset, args...; kwargs...) = available(ds.source, args...; kwargs...)
 remotefiles(ds::Dataset, args...; kwargs...) = remotefiles(ds.source, args...; kwargs...)
@@ -35,8 +36,10 @@ A source mirroring a URL-per-step archive: [`remotefiles`](@ref) enumerates,
 
 `list` overrides directory listing when resolving wildcards (see [`resolve_url`](@ref)).
 
-[`getdata`](@ref) takes `version`, `refresh`, `dir`, `update` and `ntasks` for those two steps and
-passes other keywords to `reader`. It throws if the range has no published file.
+[`getdata`](@ref) and [`trygetdata`](@ref) take `version`, `refresh`, `dir`, `update`
+and `ntasks` for those two steps and pass other keywords to `reader`.
+
+If no files resolve, `getdata` throws and `trygetdata` returns `nothing`.
 """
 struct Archive{P,R,L} <: DataSource
     pattern::P
@@ -47,12 +50,16 @@ end
 _default_reader(paths, t0, t1) = paths
 Archive(pattern, reader=_default_reader; list=nothing) = Archive(pattern, reader, list)
 
-function _getdata(a::Archive, t0, t1; version="*", refresh=false, dir=datadir(), update=false, ntasks=4, kw...)
+function _getdata(a::Archive, t0, t1, onempty=_no_files;
+                  version="*", refresh=false, dir=datadir(), update=false, ntasks=4, kw...)
     urls = remotefiles(a, t0, t1; refresh, version, dir)
-    isempty(urls) && _no_files(a.pattern, t0, t1; version)
+    isempty(urls) && return onempty(a.pattern, t0, t1; version)
     paths = localize(urls; dir, update, ntasks)
     return a.reader(paths, t0, t1; kw...)
 end
+
+trygetdata(a::Archive, t0, t1; kw...) =
+    _getdata(a, _time(t0), _time(t1), Returns(nothing); kw...)
 
 # The default `==` is `===`, which compares mutable fields (vectors, dicts) by identity.
 # `isequal` defaults to `==`, which disagrees with `hash` on NaN and signed-zero fields.

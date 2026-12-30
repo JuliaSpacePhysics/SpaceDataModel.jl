@@ -54,23 +54,30 @@ end
     pattern = FilePattern("$(dir)f_{t:yyyymmdd}_v{version}.cdf")
     ds = Dataset("d", Archive(pattern, reader))
 
-    @test getdata(ds, "2020-10-01", "2020-10-03"; dir=dst) ==
-          Dict("b" => 2, "trange" => (DateTime(2020, 10, 1), DateTime(2020, 10, 3)))
+    span = ("2020-10-01", "2020-10-03")
+    for fetchdata in (getdata, trygetdata)
+        @test fetchdata(ds, span...; dir=dst, scale=10) ==
+              Dict("b" => 20, "trange" => (DateTime(2020, 10, 1), DateTime(2020, 10, 3)))
+    end
+
+    gap = ("2021-01-01", "2021-01-03")
+    @test_throws ArgumentError getdata(ds, gap...; dir=dst)
+    @test isnothing(trygetdata(ds, gap...; dir=dst))
+    @test available(ds, gap...) == DateTime[]
+
+    @test_throws ArgumentError trygetdata(ds, reverse(span)...; dir=dst)
+    bad = Archive(pattern, (paths, t0, t1) -> throw(ArgumentError("invalid file")))
+    @test_throws "invalid file" trygetdata(bad, span...; dir=dst)
 
     # The default reader hands back paths.
     files = Dataset("f", Archive(pattern))
-    @test basename.(getdata(files, "2020-10-01", "2020-10-03"; dir=dst)) == names
+    @test basename.(getdata(files, span...; dir=dst)) == names
 
     # An unlistable directory serves the newest version cached under `dir`
     touch(joinpath(SpaceDataModel.local_path(dir, dst), "f_20201002_v01.cdf"))
     _LISTINGS[dir] = Threads.@spawn nothing
     @test basename.(getdata(files, "2020-10-02", "2020-10-03"; dir=dst)) == ["f_20201002_v02.cdf"]
     _LISTINGS[dir] = Threads.@spawn names
-
-    # A range the archive publishes nothing for throws, rather than handing the reader an
-    # empty list; `available` answers the same query with an empty (typed) result.
-    @test_throws ArgumentError getdata(ds, "2021-01-01", "2021-01-03"; dir=dst)
-    @test available(ds, "2021-01-01", "2021-01-03") == DateTime[]
 
     # `f ∘ product` is lazy, and re-composing fuses rather than nesting. Queries on it reach
     # the archive through every layer: transformation, product, dataset.
@@ -79,8 +86,8 @@ end
     @test t.source === b
     # A range starting mid-file reports that file's start.
     @test available(t, "2020-10-01T12:00", "2020-10-04") == [DateTime(2020, 10, 1), DateTime(2020, 10, 2)]
-    @test remotefiles(t, "2020-10-01", "2020-10-03") == dir .* names
-    @test getdata(t, "2020-10-01", "2020-10-03"; dir=dst, scale=10) == 41
+    @test remotefiles(t, span...) == dir .* names
+    @test getdata(t, span...; dir=dst, scale=10) == 41
     @test sprint(show, abs ∘ b) == "Transformed(abs, b)"
 
     # A product carries its own metadata over any getdata-able source, e.g. plot labels

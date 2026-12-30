@@ -6,7 +6,7 @@ using Base: @propagate_inbounds
 
 export Registry, Dataset, Archive, Product, Transformed
 export AbstractDataVariable
-export getdata, available, remotefiles
+export getdata, trygetdata, available, remotefiles
 export getmeta, setmeta!, setmeta, units
 export getdim
 VERSION >= v"1.11" && eval(Meta.parse("public NoMetadata, OverlayDict"))
@@ -20,6 +20,14 @@ Materialize `x` over `[t0, t1)`.
 """
 function getdata end
 getdata(f::Function, args...; kwargs...) = f(args...; kwargs...)
+
+"""
+    trygetdata(x, t0, t1; kwargs...)
+
+Like [`getdata`](@ref), but return `nothing` when the source 
+finds no data for `[t0, t1)`. Other errors propagate.
+"""
+function trygetdata end
 
 """
     available(x, t0, t1; kwargs...)
