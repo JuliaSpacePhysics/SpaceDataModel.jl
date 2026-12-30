@@ -15,6 +15,7 @@
     @test isequal(I, Float32[NaN, 3, NaN])
 
     @test isnan(mask_invalid(Float32[-1.0f31], ValidityChecks(Float32, -1.0e31, nothing, nothing))[1])
+    @test isequal(mask_invalid(Float32[-99, 1]; fillval = -99, validmin = NaN), Float32[NaN, 1])
 
     R = reshape(Float64.(1:24), 2, 3, 4)
     @test_throws DimensionMismatch mask_invalid(R, ValidityChecks(Float64, nothing, nothing, 1:6))

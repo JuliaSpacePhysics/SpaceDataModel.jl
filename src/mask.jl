@@ -122,10 +122,12 @@ function _mask_invalid!(B, A, c, d)
     return B
 end
 
+_outside(y, l, h) = (y < l) | (y > h)
+
 # NaN data failing every comparison stays NaN anyway.
 @inline function _masked(::Type{F}, ::Type{C}, x, f, l, h) where {F, C}
     y = C(x)
-    return ifelse(_isfill(y, f) | (y < l) | (y > h), F(NaN), F(x))
+    return ifelse(_isfill(y, f) | _outside(y, l, h), F(NaN), F(x))
 end
 
 _isfill(y, f) = y == f
@@ -134,7 +136,7 @@ _isfill(y, ::Nothing) = false
 # A fill outside `[l, h]`, as most CDAWeb fills are, fails the range check anyway: the kernels get `nothing`
 # and skip its comparison. Compiled loop variants, as a runtime flag in the loop breaks vectorization.
 # Not in `_mask_invalid!`, which is inferred per array type.
-_fill(c::ValidityChecks) = any(((f, l, h) -> l <= f <= h).(_fields(c)...)) ? c.fillval : nothing
+_fill(c::ValidityChecks) = any(((f, l, h) -> !isnan(f) && !_outside(f, l, h)).(_fields(c)...)) ? c.fillval : nothing
 
 _component(v, c) = length(v) == 1 ? v[1] : v[c]
 _component(::Nothing, c) = nothing
