@@ -40,7 +40,6 @@ a [`SchemaDict`](@ref), otherwise infers from content (`"CATDESC"` ⇒ `ISTPSche
 falling back to `DefaultSchema`.
 """
 get_schema(data) = _get_schema(getmeta(data))
-get_schema(f::Function, args...) = get_schema(f(args...))
 _get_schema(::Any) = DefaultSchema()
 _get_schema(t::SchemaDict) = t.schema
 function _get_schema(meta::AbstractDict)

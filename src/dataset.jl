@@ -45,12 +45,7 @@ struct Archive{P,R,L} <: DataSource
 end
 
 _default_reader(paths, t0, t1) = paths
-_check_list(::Any, ::Any) = nothing
-
-function Archive(pattern, reader=_default_reader; list=nothing)
-    _check_list(pattern, list)
-    return Archive(pattern, reader, list)
-end
+Archive(pattern, reader=_default_reader; list=nothing) = Archive(pattern, reader, list)
 
 function _getdata(a::Archive, t0, t1; version="*", refresh=false, dir=datadir(), update=false, ntasks=4, kw...)
     urls = remotefiles(a, t0, t1; refresh, version, dir)
@@ -61,11 +56,11 @@ end
 
 # The default `==` is `===`, which compares mutable fields (vectors, dicts) by identity.
 # `isequal` defaults to `==`, which disagrees with `hash` on NaN and signed-zero fields.
-for T in (:DatePart, :FilePattern, :Dataset, :Archive)
-    @eval Base.:(==)(a::$T, b::$T) = eqfields(a, b)
-    @eval Base.isequal(a::$T, b::$T) = eqfields(a, b, isequal)
-    @eval Base.hash(x::$T, h::UInt) = hashfields(x, h)
-end
+const _ByField = Union{DatePart, FilePattern, Dataset, Archive}
+_fields(x::_ByField) = ntuple(i -> getfield(x, i), nfields(x))
+Base.:(==)(a::_ByField, b::_ByField) = typeof(a) === typeof(b) && _fields(a) == _fields(b)
+Base.isequal(a::_ByField, b::_ByField) = typeof(a) === typeof(b) && isequal(_fields(a), _fields(b))
+Base.hash(x::_ByField, h::UInt) = hash(_fields(x), hash(typeof(x), h))
 
 available(a::Archive, args...; list=a.list, kw...) = available(a.pattern, args...; list, kw...)
 remotefiles(a::Archive, args...; list=a.list, kw...) = remotefiles(a.pattern, args...; list, kw...)

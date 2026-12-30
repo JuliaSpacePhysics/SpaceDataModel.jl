@@ -1,8 +1,7 @@
 module S3
 
 using Downloads: Downloads
-import ..SpaceDataModel: _check_list
-using ..SpaceDataModel: FilePattern, _pattern, _dir_url, _percent,
+using ..SpaceDataModel: _dir_url, _percent,
     _http_get, _ok, _unlisted, _reason, _download_http
 
 export S3Listing
@@ -25,14 +24,6 @@ function (s::S3Listing)(dir::AbstractString)
     dir = _dir_url(dir)
     startswith(dir, s.root) || throw(ArgumentError("$(repr(dir)) is outside its S3 root $(repr(s.root))"))
     return list(s.root, chopprefix(dir, s.root))
-end
-
-function _check_list(p::FilePattern, s::S3Listing)
-    !isempty(p.parts) && p.parts[1] isa String || return nothing
-    head = p.parts[1]
-    startswith(head, s.root) || startswith(s.root, head) ||
-        throw(ArgumentError("pattern $(repr(_pattern(p))) does not start with its S3 root $(repr(s.root))"))
-    return nothing
 end
 
 const REGIONS = Dict{String,String}()

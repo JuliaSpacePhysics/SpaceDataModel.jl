@@ -23,7 +23,6 @@ end
     data = MockData([1.0, 2.0, 3.0], metadata)
 
     @test get_schema(data) isa ISTPSchema
-    @test get_schema(() -> data) isa ISTPSchema
 
     attrs = schema(data)
     @test attrs[:desc] == schema(data, :desc) == "Velocity Data"

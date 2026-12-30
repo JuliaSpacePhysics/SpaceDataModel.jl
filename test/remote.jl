@@ -58,8 +58,7 @@ end
     @test S3.https_url("s3://archive.example.org/k/x.nc") == "https://s3.eu-south-1.amazonaws.com/archive.example.org/k/x.nc"
     delete!(S3.REGIONS, "test-west-bucket"); delete!(S3.REGIONS, "archive.example.org")
 
-    @test_throws ArgumentError Archive(FilePattern("https://h/b-other/f_{t:yyyymmdd}.nc"); list=S3Listing("https://h/b"))
-    @test Archive(FilePattern("https://h/{b}/f_{t:yyyymmdd}.nc"); list=S3Listing("https://h/b")) isa Archive
+    @test_throws ArgumentError S3Listing("https://h/b")("https://h/b-other/")
 
     # Serves `routes[target]`, a body or a redirect's location, and 404 otherwise.
     routes = Dict{String,Any}()
