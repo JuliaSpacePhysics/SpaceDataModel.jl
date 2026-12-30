@@ -79,6 +79,9 @@ end
     @test units(r) == units(v) == "nT"
     view(r, 1:1, :)["units"] = "pT"
     @test units(r) == "pT" && units(v) == "nT"
+    s = v .+ 1
+    v["units"] = "T"
+    @test units(s) == "nT"
 end
 
 @testitem "same-shape results and slices infer" begin

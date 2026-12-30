@@ -70,9 +70,11 @@ end
 # `isequal`, so fill values (NaN) along it count as constant.
 _isconstant(A, j) = (s = selectdim(A, j, 1); all(k -> isequal(selectdim(A, j, k), s), 2:size(A, j)))
 
-# Derived variables read the metadata of `v` but write their own layer, so `r["units"] = ...` leaves `v` alone.
-_derivedmeta(v) = _overlay(getmeta(v))
-_overlay(m::OverlayDict) = OverlayDict(m.base, Dict{keytype(m.overlay), Any}(m.overlay))
-_overlay(m::SchemaDict) = SchemaDict(m.schema, _overlay(m.data))
-_overlay(m::AbstractDict) = OverlayDict(m, Dict{keytype(m), Any}())
-_overlay(m) = m
+# A derived variable owns its metadata, so `r["units"] = ...` leaves `v` alone.
+_derivedmeta(v) = _ownmeta(getmeta(v))
+_ownmeta(m::OverlayDict) = OverlayDict(m.base, Dict{keytype(m.overlay), Any}(m.overlay))
+_ownmeta(m::SchemaDict) = SchemaDict(m.schema, _ownmeta(m.data))
+_ownmeta(m::Dict) = Dict{keytype(m), Any}(m)
+# Possibly file-backed, where a copy would read every entry.
+_ownmeta(m::AbstractDict) = OverlayDict(m, Dict{keytype(m), Any}())
+_ownmeta(m) = m
