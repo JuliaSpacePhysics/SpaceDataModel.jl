@@ -33,7 +33,10 @@ for f in (:getdata, :available, :remotefiles)
         return $f(x, from, to; kwargs...)
     end
 end
-getdata(x::DataSource, trange::Union{Tuple,Pair,AbstractVector}; kwargs...) = getdata(x, trange...; kwargs...)
+function getdata(x::DataSource, trange::Union{Tuple,Pair,AbstractVector}; kwargs...)
+    Base.depwarn("`getdata(x, span)` is deprecated; use `getdata(x, span...)`.", :getdata)
+    return getdata(x, trange...; kwargs...)
+end
 (x::DataSource)(args...; kwargs...) = getdata(x, args...; kwargs...)
 """
     AbstractDataset <: DataSource
