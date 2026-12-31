@@ -163,13 +163,13 @@ end
     SpaceDataModel.remotefiles(p::Product{Waveform}, a::DateTime, b::DateTime) = [p.variable]
 
     day = DateTime(2020)
-    ds = Waveform(day, Dict("x" => [Time(0) => 1.0, Time(0, 0, 0, 0, 500) => -2.0], "y" => Pair{Time,Float64}[]))
+    ds = Waveform(day, Dict("x" => [Time(0) => 1.0, Time(0, 0, 0, 1, 500) => -2.0], "y" => Pair{Time,Float64}[]))
     span = ("2020-001", Date(2020, 1, 2))
     @test available(ds, span...) == [day]
     @test isempty(available(ds["y"], span...))
     @test remotefiles(ds["x"], span...) == ["x"]
-    @test trygetdata(ds["x"], day, day + Millisecond(1)) == [1.0, -2.0]
-    @test (only ∘ ds["x"])("00:00:00.0001", "00:00:00.0009") == -2.0
+    @test trygetdata(ds["x"], day, day + Millisecond(2)) == [1.0, -2.0]
+    @test (only ∘ ds["x"])("00:00:00.001", "00:00:00.002") == -2.0
     @test getdata(Dataset("f", (a, b) -> (a, b)), "2020-01-01", Date(2020, 1, 2)) == (day, DateTime(2020, 1, 2))
     @test_throws ArgumentError getdata(NoMethod(), "2020-01-01", "2020-01-02")
 end
