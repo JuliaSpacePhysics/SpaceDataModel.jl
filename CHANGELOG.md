@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-31
+
+### Added
+
+- `available` and `remotefiles` accept time strings and `Date`s, like `getdata`.
+
+### Changed
+
+- `getdata` on an archive throws `NoDataError` (was `ArgumentError`) when there are no files in the time range; `trygetdata` returns `nothing`.
+
+### Deprecated
+
+- `getdata(x, span)`: use `getdata(x, span...)`.
+
+### Fixed
+
+- An unreachable server raises an error instead of looking like a data gap.
+
+## [0.7.6] - 2026-12-29
+
+### Added
+
+- Archives on public S3 buckets, `s3://bucket/key`.
+
+## [0.7.5] - 2026-12-27
+
+### Added
+
+- `getdata` passes extra keywords to an archive's reader.
+- `remotefiles` works on variables (`ds[var]`) and transformed products.
+
 ## [0.7.0] - 2026-10-23
 
 ### Changed
@@ -140,7 +171,10 @@ Model-the-contract redesign. Breaking throughout.
 
 - **Breaking**: remove function `abbr` (previously exported)
 
-[unreleased]: https://github.com/JuliaSpacePhysics/SpaceDataModel.jl/compare/v0.7.0...HEAD
+[unreleased]: https://github.com/JuliaSpacePhysics/SpaceDataModel.jl/compare/v0.7.8...HEAD
+[0.7.8]: https://github.com/JuliaSpacePhysics/SpaceDataModel.jl/compare/v0.7.7...v0.7.8
+[0.7.6]: https://github.com/JuliaSpacePhysics/SpaceDataModel.jl/compare/v0.7.5...v0.7.6
+[0.7.5]: https://github.com/JuliaSpacePhysics/SpaceDataModel.jl/compare/v0.7.4...v0.7.5
 [0.7.0]: https://github.com/JuliaSpacePhysics/SpaceDataModel.jl/compare/v0.6.1...v0.7.0
 [0.6.0]: https://github.com/JuliaSpacePhysics/SpaceDataModel.jl/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/JuliaSpacePhysics/SpaceDataModel.jl/compare/v0.5.0...v0.5.1

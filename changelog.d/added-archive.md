@@ -1,3 +1,0 @@
-- `FilePattern` accepts zero-padded keywords, `{name|0N}`.
-- `FilePattern` and `resolve_url` accept alternatives in file names, `{a,b}`, resolving to the highest version among them.
-- `getdata` forwards reader options through `Archive`. `remotefiles` works on products and transformations.

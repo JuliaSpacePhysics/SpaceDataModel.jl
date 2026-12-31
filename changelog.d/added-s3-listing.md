@@ -1,1 +1,0 @@
-- Anonymous S3 buckets are supported via `s3://bucket/key` URIs (with automatic region discovery) and `list = S3Listing(root)` (or any custom directory lister) on `Archive`, `resolve_url`, and `remotefiles` for custom-domain/path-style buckets.
