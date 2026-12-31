@@ -14,9 +14,8 @@ Product(dataset, variable; metadata=NoMetadata(), kwargs...) =
 
 Base.parent(p::Product) = p.dataset
 name(p::Product) = getmeta(p, "name", p.variable)
-_getdata(p::Product, t0, t1; kwargs...) = getdata(parent(p), t0, t1; kwargs...)[p.variable]
-available(p::Product, args...; kwargs...) = available(parent(p), args...; kwargs...)
-remotefiles(p::Product, args...; kwargs...) = remotefiles(parent(p), args...; kwargs...)
+_default(::typeof(getdata), p::Product, t0, t1; kwargs...) = getdata(parent(p), t0, t1; kwargs...)[p.variable]
+_default(f, p::Product, t0, t1; kwargs...) = f(parent(p), t0, t1; kwargs...)
 
 
 """
@@ -33,21 +32,9 @@ end
 Transformed(f, source; metadata=NoMetadata(), kwargs...) =
     Transformed(f, source, _mergemeta(metadata, kwargs))
 
-_getdata(t::Transformed, t0, t1; kwargs...) = t.f(getdata(t.source, t0, t1; kwargs...))
-available(t::Transformed, args...; kwargs...) = available(t.source, args...; kwargs...)
-remotefiles(t::Transformed, args...; kwargs...) = remotefiles(t.source, args...; kwargs...)
-
-# Any package method outranks this one
-function getdata(x::DataSource, t0, t1; kwargs...)
-    from, to = _time(t0), _time(t1)
-    from === t0 && to === t1 || return getdata(x, from, to; kwargs...)
-    return _getdata(x, t0, t1; kwargs...)
-end
-_getdata(x, t0, t1; kwargs...) = throw(ArgumentError(
-    "getdata not defined for $(typeof(x)); define getdata(::$(typeof(x)), t0::DateTime, t1::DateTime)"))
-
-getdata(x::DataSource, trange::Union{Tuple,Pair,AbstractVector}; kwargs...) = getdata(x, trange...; kwargs...)
-(x::DataSource)(args...; kwargs...) = getdata(x, args...; kwargs...)
+getdata(t::Transformed, t0, t1; kwargs...) = t.f(getdata(t.source, t0, t1; kwargs...))
+available(t::Transformed, t0, t1; kwargs...) = available(t.source, t0, t1; kwargs...)
+remotefiles(t::Transformed, t0, t1; kwargs...) = remotefiles(t.source, t0, t1; kwargs...)
 
 ∘(f, s::DataSource) = Transformed(f, s)
 ∘(f, t::Transformed) = Transformed(f ∘ t.f, t.source, t.metadata)

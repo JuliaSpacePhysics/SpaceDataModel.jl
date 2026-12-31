@@ -16,7 +16,11 @@ VERSION >= v"1.11" && eval(Meta.parse("public NoMetadata, OverlayDict"))
 """
     getdata(x, t0, t1; kwargs...)
 
-Materialize `x` over `[t0, t1)`.
+Fetch `x` over `[t0, t1)`. Data sources also accept `x(t0, t1)`.
+For sub-millisecond bounds use provider-native timestamps.
+
+Gaps yield empty variables or [`NoDataError`](@ref) if the schema is unknown. See [`trygetdata`](@ref).
+Plain functions receive arguments unchanged.
 """
 function getdata end
 getdata(f::Function, args...; kwargs...) = f(args...; kwargs...)

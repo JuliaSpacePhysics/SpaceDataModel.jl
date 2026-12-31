@@ -25,27 +25,9 @@ getdata(ds, "2021-08-08", "2021-08-09")    # enumerate remote files, cache, open
 
 ## Data Sources
 
-`getdata(x, t0, t1)` fetches data from `x`, a `SpaceDataModel.DataSource` or a function with `(t0, t1) -> data`.
-`AbstractDataset <: DataSource` adds indexable variables: `ds[var] isa DataSource`.
-
-A package adds a dataset type, or a `DataSource` for a standalone variable:
-
-```julia
-struct MyDataset <: SpaceDataModel.AbstractDataset; id::String; end
-SpaceDataModel.getdata(ds::MyDataset, t0::DateTime, t1::DateTime; kw...) = ...    # all variables, indexable by name
-SpaceDataModel.getdata(p::Product{MyDataset}, t0::DateTime, t1::DateTime; kw...) = ...  # optional: fetch `p.variable` directly
-Base.keys(ds::MyDataset) = ...      # variable names
-SpaceDataModel.getmeta(ds::MyDataset) = ...  # dataset attributes
-```
-
-`getdata` converts time strings (`"2020-001"`, `"2020-01-01 12:00"`) and `Date`s to `DateTime` before dispatching on a `DataSource`.
-
-Contract: data covers `[t0, t1)` (half-open); `getdata(ds, t0, t1)[v]` equals `getdata(ds[v], t0, t1)`.
-A range without data should return an empty variable (`Archive` throws instead: it has no file to build one from).
-For archives with expected gaps, see `?trygetdata`.
-Check a dataset against the contract in its tests with `using Test; SpaceDataModel.Testing.test_dataset(ds, var, t0, t1; empty)`.
-
-`Dataset` is the `AbstractDataset` for file archives: a name templated over selector domains, and a source such as `Archive`, see Quick Start.
+Select a variable lazily with `ds[var]`, then fetch it with `getdata(ds[var], t0, t1)`.
+`t0, t1` accept `DateTime`, `Date`, or strings like `"2020-001"` (same for `available` and `remotefiles`).
+See `?trygetdata` for gaps and [interface](docs/src/interface.md) to implement a source.
 
 `SpaceDataModel.OverlayDict(base, overlay)` layers writable metadata over (read-only) attributes (e.g. CDF file) without copying.
 

@@ -1,7 +1,7 @@
 """
     DataSource
 
-Supertype for anything [`getdata`](@ref) materializes over a time range; contract in the README (Data Sources).
+A source of data over a time range. See [Implementing a data source](@ref).
 """
 abstract type DataSource end
 
@@ -21,6 +21,20 @@ _isnodata(e::TaskFailedException) = _isnodata(e.task.exception)
 _isnodata(e::CompositeException) = !isempty(e.exceptions) && all(_isnodata, e.exceptions)
 _isnodata(_) = false
 
+# Public wrapper methods would compete with provider overrides on two axes
+# (source and endpoint types). Try defaults only after dispatch on normalized times.
+_default(f, x, t0, t1; kw...) = throw(ArgumentError(
+    "$f not defined for $(typeof(x)); define $f(::$(typeof(x)), t0::DateTime, t1::DateTime)"))
+
+for f in (:getdata, :available, :remotefiles)
+    @eval function $f(x::DataSource, t0, t1; kwargs...)
+        from, to = _time(t0), _time(t1)
+        from === t0 && to === t1 && return _default($f, x, t0, t1; kwargs...)
+        return $f(x, from, to; kwargs...)
+    end
+end
+getdata(x::DataSource, trange::Union{Tuple,Pair,AbstractVector}; kwargs...) = getdata(x, trange...; kwargs...)
+(x::DataSource)(args...; kwargs...) = getdata(x, args...; kwargs...)
 """
     AbstractDataset <: DataSource
 

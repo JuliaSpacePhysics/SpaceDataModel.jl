@@ -1,1 +1,2 @@
+- `available` and `remotefiles` accept the same time formats as `getdata` (strings and `Date`s) on `DataSource`.
 - `Archive` throws `NoDataError` instead of `ArgumentError` when no files resolve; `trygetdata` wraps `getdata` to return `nothing` on `NoDataError`

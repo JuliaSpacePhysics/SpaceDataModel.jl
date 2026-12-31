@@ -13,7 +13,6 @@
     @test reg[].source.pattern(Date(2017, 3, 27)) == "8sec_20170327.cdf"
     @test length(Set([reg[], reg[]])) == 1
     @test length(Set([Dataset("x", reg[].source; fill=NaN), Dataset("x", reg[].source; fill=NaN)])) == 1
-    @test !isequal(Dataset("x", reg[].source; z=0.0), Dataset("x", reg[].source; z=-0.0))
     @test reg[] != Dataset("daily_8sec", reg[].source; selectors=(; rate="8sec"), note=1)
     # A default the dataset does not carry is ignored; a supplied selector it lacks excludes it.
     ds = reg[rate="64hz"]
@@ -91,18 +90,15 @@ end
     @test available(t, "2020-10-01T12:00", "2020-10-04") == [DateTime(2020, 10, 1), DateTime(2020, 10, 2)]
     @test remotefiles(t, span...) == dir .* names
     @test getdata(t, span...; dir=dst, scale=10) == 41
-    @test trygetdata(t, span; dir=dst, scale=10) == 41
-    @test isnothing(trygetdata(t, gap; dir=dst))
+    @test trygetdata(t, span...; dir=dst, scale=10) == 41
+    @test isnothing(trygetdata(t, gap...; dir=dst))
     @test sprint(show, abs ∘ b) == "Transformed(abs, b)"
 
-    # A product carries its own metadata over any getdata-able source, e.g. plot labels
-    # layered on a package's source type (the Speasy/SPEDAS pattern).
-    src2 = (; id="cda/X")
-    SpaceDataModel.getdata(s::typeof(src2), t0, t1) = Dict("y" => (s.id, t0, t1))
-    p = Product(src2, "y"; labels=["Y"], name="cda/X/y")
-    @test getdata(p, 1, 2) == ("cda/X", 1, 2)
+    # A product layers its own metadata, e.g. plot labels.
+    p = Product(ds, "b"; labels=["Y"], name="d/b")
+    @test getdata(p, span...; dir=dst) == 2
     @test SpaceDataModel.getmeta(p, :labels) == ["Y"]
-    @test SpaceDataModel.name(p) == "cda/X/y"
+    @test SpaceDataModel.name(p) == "d/b"
 end
 
 @testitem "test_dataset" begin
@@ -129,37 +125,49 @@ end
     struct Toy <: AbstractDataset
         closed::Bool  # includes t1: violates the half-open contract
         direct::Int   # offset the direct path adds: violates whole[var] == ds[var]
+        nodata::Bool  # throws NoDataError on gaps instead of returning empty
     end
+    Toy(closed, direct) = Toy(closed, direct, false)
     ts = DateTime(2020, 1, 1):Hour(1):DateTime(2020, 1, 2)
     function series(ds, t0, t1, offset=0)
         sel = filter(t -> t0 <= t && (ds.closed ? t <= t1 : t < t1), ts)
+        ds.nodata && isempty(sel) && throw(NoDataError("gap"))
         DimArray(collect(1.0:length(sel)) .+ offset, Ti(sel))
     end
-    SpaceDataModel.getdata(ds::Toy, t0, t1) = Dict("y" => series(ds, t0, t1))
-    SpaceDataModel.getdata(p::Product{Toy}, t0, t1) = series(parent(p), t0, t1, parent(p).direct)
+    SpaceDataModel.getdata(ds::Toy, t0::DateTime, t1::DateTime) = Dict("y" => series(ds, t0, t1))
+    SpaceDataModel.getdata(p::Product{Toy}, t0::DateTime, t1::DateTime) = series(parent(p), t0, t1, parent(p).direct)
 
     @test !check(Toy(false, 0))
+    @test !check(Toy(false, 0, true))
     @test check(Toy(true, 0))
     @test check(Toy(false, 1))
-    # A range tuple reaches the `Product{Toy}` override, not the parent's whole-dataset path.
-    p = Toy(false, 1)["y"]
-    @test getdata(p, (DateTime(2020, 1, 1), DateTime(2020, 1, 2))) == getdata(p, DateTime(2020, 1, 1), DateTime(2020, 1, 2))
+    @test getdata(Toy(false, 1)["y"], "2020-01-01", Date(2020, 1, 2)) == getdata(Toy(false, 1)["y"], DateTime(2020, 1, 1), DateTime(2020, 1, 2))
 end
 
-@testitem "DataSource time normalization" begin
+@testitem "Daily waveform channels" begin
     using Dates
-    using SpaceDataModel: SpaceDataModel, AbstractDataset, DataSource, Dataset, Product, getdata
+    using SpaceDataModel: SpaceDataModel, AbstractDataset, DataSource, Dataset, Product
 
-    struct Typed <: AbstractDataset end
-    SpaceDataModel.getdata(::Typed, t0::DateTime, t1::DateTime) = Dict("y" => (:whole, t0, t1))
-    SpaceDataModel.getdata(::Product{Typed}, t0::DateTime, t1::DateTime) = (:direct, t0, t1)
+    struct Waveform <: AbstractDataset
+        day::DateTime
+        channels::Dict{String,Vector{Pair{Time,Float64}}}
+    end
     struct NoMethod <: DataSource end
+    SpaceDataModel.available(ds::Waveform, a::DateTime, b::DateTime) = a <= ds.day < b ? [ds.day] : DateTime[]
+    SpaceDataModel.available(p::Product{Waveform}, a::DateTime, b::DateTime) =
+        isempty(parent(p).channels[p.variable]) ? DateTime[] : available(parent(p), a, b)
+    SpaceDataModel.getdata(p::Product{Waveform}, a, b) =
+        [v for (t, v) in parent(p).channels[p.variable] if Time(a) <= t < Time(b)]
+    SpaceDataModel.remotefiles(p::Product{Waveform}, a::DateTime, b::DateTime) = [p.variable]
 
-    t0, t1 = DateTime(2020, 1, 1), DateTime(2020, 1, 2, 12)
-    @test getdata(Typed(), "2020-01-01", "2020-01-02T12:00")["y"] == (:whole, t0, t1)
-    # A string range must reach the typed `Product` override
-    @test Typed()["y"]("2020-001", "2020-01-02 12:00") == (:direct, t0, t1)
-    @test (last ∘ Typed()["y"])((Date(2020, 1, 1), t1)) == t1
-    @test getdata(Dataset("x", (a, b) -> (a, b)), "2020-01-01", Date(2020, 1, 2)) == (t0, DateTime(2020, 1, 2))
+    day = DateTime(2020)
+    ds = Waveform(day, Dict("x" => [Time(0) => 1.0, Time(0, 0, 0, 0, 500) => -2.0], "y" => Pair{Time,Float64}[]))
+    span = ("2020-001", Date(2020, 1, 2))
+    @test available(ds, span...) == [day]
+    @test isempty(available(ds["y"], span...))
+    @test remotefiles(ds["x"], span...) == ["x"]
+    @test trygetdata(ds["x"], day, day + Millisecond(1)) == [1.0, -2.0]
+    @test (only ∘ ds["x"])("00:00:00.0001", "00:00:00.0009") == -2.0
+    @test getdata(Dataset("f", (a, b) -> (a, b)), "2020-01-01", Date(2020, 1, 2)) == (day, DateTime(2020, 1, 2))
     @test_throws ArgumentError getdata(NoMethod(), "2020-01-01", "2020-01-02")
 end

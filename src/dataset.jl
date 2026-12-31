@@ -22,10 +22,9 @@ Base.getindex(ds::AbstractDataset, var::Union{AbstractString,Symbol}) = Product(
 
 selectors(ds) = ds.selectors
 
-_getdata(ds::Dataset, t0, t1; kwargs...) = getdata(ds.source, t0, t1; kwargs...)
-
-available(ds::Dataset, args...; kwargs...) = available(ds.source, args...; kwargs...)
-remotefiles(ds::Dataset, args...; kwargs...) = remotefiles(ds.source, args...; kwargs...)
+_default(::typeof(getdata), ds::Dataset, t0, t1; kwargs...) = getdata(ds.source, t0, t1; kwargs...)
+available(ds::Dataset, t0, t1; kwargs...) = available(ds.source, t0, t1; kwargs...)
+remotefiles(ds::Dataset, t0, t1; kwargs...) = remotefiles(ds.source, t0, t1; kwargs...)
 
 """
     Archive(pattern, reader=(paths, t0, t1; kw...) -> paths; list=nothing)
@@ -63,8 +62,8 @@ Base.:(==)(a::_ByField, b::_ByField) = typeof(a) === typeof(b) && _fields(a) == 
 Base.isequal(a::_ByField, b::_ByField) = typeof(a) === typeof(b) && isequal(_fields(a), _fields(b))
 Base.hash(x::_ByField, h::UInt) = hash(_fields(x), hash(typeof(x), h))
 
-available(a::Archive, args...; list=a.list, kw...) = available(a.pattern, args...; list, kw...)
-remotefiles(a::Archive, args...; list=a.list, kw...) = remotefiles(a.pattern, args...; list, kw...)
+available(a::Archive, t0, t1; list=a.list, kw...) = available(a.pattern, t0, t1; list, kw...)
+remotefiles(a::Archive, t0, t1; list=a.list, kw...) = remotefiles(a.pattern, t0, t1; list, kw...)
 
 # Selection pins a dataset by rebuilding its source with the pinned values (`pin`).
 _bind(src, fills) = src
