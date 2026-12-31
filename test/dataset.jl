@@ -75,10 +75,12 @@ end
     files = Dataset("f", Archive(pattern))
     @test basename.(getdata(files, span...; dir=dst)) == names
 
-    # An unlistable directory serves the newest version cached under `dir`
+    # An unlistable directory serves the newest version cached under `dir`; an uncached step is not a gap.
     touch(joinpath(SpaceDataModel.local_path(dir, dst), "f_20201002_v01.cdf"))
     _LISTINGS[dir] = Threads.@spawn nothing
     @test basename.(getdata(files, "2020-10-02", "2020-10-03"; dir=dst)) == ["f_20201002_v02.cdf"]
+    _LISTINGS[dir] = Threads.@spawn nothing
+    @test_throws "cannot list" trygetdata(files, "2020-10-03", "2020-10-04"; dir=dst)
     _LISTINGS[dir] = Threads.@spawn names
 
     # `f ∘ product` is lazy, and re-composing fuses rather than nesting. Queries on it reach

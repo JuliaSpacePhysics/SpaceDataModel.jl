@@ -59,7 +59,8 @@ end
 
 Concrete URL for `url`, where each `*` in the file name is replaced with the highest version field
 published in the directory, or `nothing` if the directory lists no such file.
-When the directory cannot be listed (e.g., the server is down), the highest version cached under `dir` stands in.
+When the directory cannot be listed (e.g., the server is down), the highest version cached under `dir` stands in;
+without one, this throws, since the file may well be published.
 
 A field matches any width and any separator (e.g., `v03`, `v03.06`, `v03_01`, `v1.1.10`). 
 A name may carry more than one, as MAVEN's `…_v02_r00.cdf` does; fields rank left to right.
@@ -75,7 +76,8 @@ function resolve_url(url; refresh=false, dir=datadir(), list=nothing)
     parent, name = _split_url(url)
     wild(parent) &&
         throw(ArgumentError("wildcard outside the file name of $(repr(url)); a directory cannot be listed unless it is named"))
-    names = @something(tryreaddir(parent; refresh, list), _cached_names(parent, dir), return nothing)
+    listed = tryreaddir(parent; refresh, list)
+    names = @something(listed, _cached_names(parent, dir), String[])
     best, bestkey = nothing, nothing
     for re in _name_regex.(_expand_braces(name)), n in names
         m = match(re, n)
@@ -85,7 +87,9 @@ function resolve_url(url; refresh=false, dir=datadir(), list=nothing)
             best, bestkey = n, key
         end
     end
-    return isnothing(best) ? nothing : parent * best
+    isnothing(best) || return parent * best
+    isnothing(listed) && error("cannot list $parent, and no cached file matches $name")
+    return nothing
 end
 
 const _BRACES = r"\{([^{}]*,[^{}]*)\}"

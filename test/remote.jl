@@ -79,14 +79,14 @@ end
     dir = mktempdir()
     p = FilePattern("$host/bucket/g/{t:yyyy}/f_{t:yyyymmdd}_v{version}.nc")
     a = Archive(p; list=S3Listing("$host/bucket"))
-    days(x; kw...) = remotefiles(x, Date(2020, 1, 1), Date(2020, 1, 3); dir, kw...)
+    days(x, n=2; kw...) = remotefiles(x, Date(2020, 1, 1), Date(2020, 1, 1 + n); dir, kw...)
     urls = ["$host/bucket/g/2020/f_20200101_v2.nc", "$host/bucket/g/2020/f_20200102_v1.nc"]
 
     routes[list("g/2020/")] = page(key("g/2020/f_20200101_v1.nc") * "<IsTruncated>true</IsTruncated><NextContinuationToken>a+/=</NextContinuationToken>")
     # A page that fails, or repeats, must not leave a partial listing behind.
-    @test isempty(@test_logs (:warn, "Remote directory not listed") match_mode=:any days(a))
+    @test_logs (:warn, "Remote directory not listed") match_mode=:any @test_throws "cannot list" days(a)
     routes[list("g/2020/", "a%2B%2F%3D")] = routes[list("g/2020/")]
-    @test isempty(@test_logs (:warn, "Remote directory not listed") match_mode=:any days(a))
+    @test_logs (:warn, "Remote directory not listed") match_mode=:any @test_throws "cannot list" days(a)
     routes[list("g/2020/", "a%2B%2F%3D")] = page(key("g/2020/f_20200101_v2.nc") * key("g/2020/f_20200102_v1.nc"))
     @test days(a) == urls
     # Direct S3Listing call normalizes missing trailing slash.
@@ -99,10 +99,10 @@ end
     cached(path) = (f = joinpath(dir, "127.0.0.1%3A$port", path); mkpath(dirname(f)); touch(f))
     cached("bucket/g/2020/f_20200101_v1.nc"); cached("old/f_20200101_v1.nc")
     routes[list("g/2020/")] = "<html>maintenance</html>"
-    @test (@test_logs (:warn, "Remote directory not listed") match_mode=:any days(a; refresh=true)) == ["$host/bucket/g/2020/f_20200101_v1.nc"]
+    @test (@test_logs (:warn, "Remote directory not listed") match_mode=:any days(a, 1; refresh=true)) == ["$host/bucket/g/2020/f_20200101_v1.nc"]
     routes["/old/"] = "Location" => "$host/landing"
     routes["/landing"] = "<html>moved</html>"
-    @test (@test_logs (:warn, "Remote directory not listed") match_mode=:any days(FilePattern("$host/old/f_{t:yyyymmdd}_v{version}.nc"))) == ["$host/old/f_20200101_v1.nc"]
+    @test (@test_logs (:warn, "Remote directory not listed") match_mode=:any days(FilePattern("$host/old/f_{t:yyyymmdd}_v{version}.nc"), 1)) == ["$host/old/f_20200101_v1.nc"]
     routes["/landing"] = "<a href=\"x.cdf\">x</a>"
     @test _listing("$host/old/") == ["x.cdf"]
     close(server)
@@ -147,10 +147,6 @@ end
     @test isnothing(resolve_url(sgps(20220426)))
 
     seed!(["unrelated.cdf"])
-    @test isnothing(resolve_url("$(dir)f_20210808_v*.cdf"))
-
-    # A directory that could not be listed is a gap: nothing to resolve, but not a failure.
-    seed!(nothing)
     @test isnothing(resolve_url("$(dir)f_20210808_v*.cdf"))
 
     # Resolution reads one listing, so the directory it lists must be named outright.
