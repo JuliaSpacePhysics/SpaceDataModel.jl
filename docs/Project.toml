@@ -1,7 +1,11 @@
 [deps]
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+JuliaSpacePhysicsDocs = "359b2faf-237c-407c-8eeb-6e785907d6fc"
 SpaceDataModel = "0b37b92c-f0c5-4a52-bd5c-390dec20857c"
+
+[sources]
+JuliaSpacePhysicsDocs = {url = "https://github.com/JuliaSpacePhysics/JuliaSpacePhysicsDocs.jl"}
 
 [compat]
 Chairmarks = "1"
