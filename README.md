@@ -20,7 +20,7 @@ filter(reg; probe = "elb")    # discovery path: keeps matching rows
 ds = reg[probe = "elb"]       # select the only matching dataset, or an error listing the domains
 keys(reg); reg["epd"]         # dataset names; one by name
 remotefiles(ds["elb_pef_hs_Epat_nflux"], "2021-08-08", "2021-08-09")  # inspect source URLs
-getdata(ds, "2021-08-08", "2021-08-09")    # enumerate remote files, cache, open
+getdata(ds, "2021-08-08", "2021-08-09")    # enumerate remote files, cache; local paths, or what the reader returns
 ```
 
 ## Data Sources
